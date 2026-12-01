@@ -2972,6 +2972,52 @@ const patchContextMenuFocus = () => {
   };
 };
 
+// Steam's newer client bundles no longer expose the LibraryContextMenu marker.
+// Intercept menu creation and wrap only the app menu identified by its behavior.
+const patchAppMenuCreation = () => {
+  const patches: Patch[] = [];
+  const wrapped = new WeakMap<object, any>();
+  let active = true;
+  try {
+    const module = findModuleByExport((candidate: any) =>
+      typeof candidate?.prototype?.CreateContextMenuInstance === "function" &&
+      typeof candidate?.prototype?.GetVisibleMenus === "function"
+    );
+    const Manager: any = module && Object.values(module).find((candidate: any) =>
+      typeof candidate?.prototype?.CreateContextMenuInstance === "function" &&
+      typeof candidate?.prototype?.GetVisibleMenus === "function"
+    );
+    if (!Manager) return null;
+    patches.push(beforePatch(Manager.prototype, "CreateContextMenuInstance", (args: any[]) => {
+      const element = args[0];
+      if (!element?.props?.overview?.appid || typeof element.type !== "function") return;
+      afterPatch(element, "type", (_args: any[], rendered: any) => {
+        const Original = rendered?.type;
+        if (!active || typeof Original?.prototype?.GetTargetApps !== "function" ||
+            typeof Original?.prototype?.BuildManageSubmenu !== "function") return rendered;
+        let Wrapped = wrapped.get(Original);
+        if (!Wrapped) {
+          Wrapped = class extends Original {
+            constructor(...args: any[]) {
+              super(...args);
+              // Resolve Steam's lazily bound render before patching the instance.
+              afterPatch(this, "render", (_args: any[], result: any) => {
+                if (active) patchMenuItems(result, extractAppId(this.props?.overview?.appid));
+                return result;
+              });
+            }
+          };
+          wrapped.set(Original, Wrapped);
+        }
+        return { ...rendered, type: Wrapped };
+      });
+    }));
+  } catch (error) {
+    console.error("[ThemeDeck] app menu creation patch failed", error);
+  }
+  return () => { active = false; patches.reverse().forEach(patch => patch.unpatch()); };
+};
+
 const patchShowContextMenu = () => {
   try {
     const [module, _menuFn, exportName] = findModuleDetailsByExport(
@@ -8149,6 +8195,7 @@ export default definePlugin(() => {
   const gamePatches = GAME_DETAIL_ROUTES.map((path) =>
     injectBridgeIntoRoute(path)
   );
+  const appMenuCreationUnpatch = patchAppMenuCreation();
   const contextMenuUnpatch = patchContextMenuFocus();
   const showContextMenuUnpatch = patchShowContextMenu();
   routerHook.addRoute(
@@ -8192,6 +8239,7 @@ export default definePlugin(() => {
       stopAutoPlaybackCoordinator();
       stopPlayback(false, "onDismount");
       clearAudioCache();
+      appMenuCreationUnpatch?.();
       contextMenuUnpatch?.();
       showContextMenuUnpatch?.();
       gamePatches.forEach((patch, index) => {

@@ -1,2 +1,2 @@
-export const BUILD_LABEL = "ThemeDeck Build 2026-11-03 11:52:25 EST";
-export const BUILD_ID = "2026-11-03-115225-EST";
+export const BUILD_LABEL = "ThemeDeck Build 2026-12-01 12:56:06 EST";
+export const BUILD_ID = "2026-12-01-125606-EST";

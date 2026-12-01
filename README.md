@@ -10,7 +10,11 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 ## Install Package
 
-**Latest release: [ThemeDeck v4.0.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.0.0)** — [Download ThemeDeck-v4.0.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.0.0/ThemeDeck-v4.0.0.zip).
+**Latest stable release: [ThemeDeck v4.0.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.0.0)** — [Download ThemeDeck-v4.0.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.0.0/ThemeDeck-v4.0.0.zip).
+
+**Steam Client Beta compatibility test: [ThemeDeck v4.0.1-beta.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.0.1-beta.1)** — [Download ThemeDeck-v4.0.1-beta.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.0.1-beta.1/ThemeDeck-v4.0.1-beta.1.zip).
+
+If music still plays but **Choose ThemeDeck music...** is missing from a game's Manage menu after the Steam Client Beta update, use this beta build. It restores the menu entry using the new menu structure, without depending on CSS class names. This is a prerelease tested on a Steam Deck running the new client beta; compatibility with older stable clients has not yet been verified. Existing music and assignments are preserved.
 
 1. Go to https://github.com/BrenticusMaximus/ThemeDeck/releases/ and download the latest ZIP, not the source code.
 
@@ -68,6 +72,15 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - Works with both installed and uninstalled games in your library.
 
 ## Release Updates
+
+## December 1, 2026 Beta Update (v4.0.1-beta.1)
+
+- Restored **Choose ThemeDeck music...** in game Manage menus on the new Steam Client Beta.
+- Steam's build changes removed the old menu signature used by ThemeDeck. The new hook identifies app menus by their structure and methods, rather than CSS class names or that bundle signature.
+- Handles Steam's lazily bound menu rendering and repeated renders, keeping one ThemeDeck entry per menu.
+- Retains the older menu hooks for compatibility; stable-client testing is still pending.
+- Tested on a beta-channel Steam Deck with Owlboy and Balatro: the entry opens the correct music chooser, repeated menu opening does not duplicate it, and assigned music still plays. Automated menu-hook and existing playlist/support tests pass.
+- This update changes frontend menu integration only. Music files and assignments are unchanged.
 
 ## November 3, 2026 Update (v4.0.0)
 
