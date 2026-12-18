@@ -53,6 +53,7 @@ import {
   FaStepBackward,
   FaStepForward,
 } from "react-icons/fa";
+import { hookAppMenuRender, resolveAppMenuComponent } from "./app-menu-hook";
 import { startDeckShelvesIntegration, updateShelfAssignments } from "./deck-shelves";
 import { spectrumHeights, smoothHeights } from "./visualizer";
 import { BUILD_ID, BUILD_LABEL } from "./build-info";
@@ -2973,49 +2974,40 @@ const patchContextMenuFocus = () => {
 };
 
 // Steam's newer client bundles no longer expose the LibraryContextMenu marker.
-// Intercept menu creation and wrap only the app menu identified by its behavior.
+// Identify the app menu by its methods and wrap that class's render once.
+// Do not subclass the component or copy its React element: both crash the
+// current Stable client while a menu is opening.
 const patchAppMenuCreation = () => {
-  const patches: Patch[] = [];
-  const wrapped = new WeakMap<object, any>();
-  let active = true;
   try {
-    const module = findModuleByExport((candidate: any) =>
-      typeof candidate?.prototype?.CreateContextMenuInstance === "function" &&
-      typeof candidate?.prototype?.GetVisibleMenus === "function"
-    );
-    const Manager: any = module && Object.values(module).find((candidate: any) =>
-      typeof candidate?.prototype?.CreateContextMenuInstance === "function" &&
-      typeof candidate?.prototype?.GetVisibleMenus === "function"
-    );
-    if (!Manager) return null;
-    patches.push(beforePatch(Manager.prototype, "CreateContextMenuInstance", (args: any[]) => {
-      const element = args[0];
-      if (!element?.props?.overview?.appid || typeof element.type !== "function") return;
-      afterPatch(element, "type", (_args: any[], rendered: any) => {
-        const Original = rendered?.type;
-        if (!active || typeof Original?.prototype?.GetTargetApps !== "function" ||
-            typeof Original?.prototype?.BuildManageSubmenu !== "function") return rendered;
-        let Wrapped = wrapped.get(Original);
-        if (!Wrapped) {
-          Wrapped = class extends Original {
-            constructor(...args: any[]) {
-              super(...args);
-              // Resolve Steam's lazily bound render before patching the instance.
-              afterPatch(this, "render", (_args: any[], result: any) => {
-                if (active) patchMenuItems(result, extractAppId(this.props?.overview?.appid));
-                return result;
-              });
-            }
-          };
-          wrapped.set(Original, Wrapped);
-        }
-        return { ...rendered, type: Wrapped };
-      });
-    }));
+    const runtime = globalThis as {
+      DFL?: { findVar?: (filter: (candidate: unknown) => boolean) => unknown };
+    };
+    const component = resolveAppMenuComponent({
+      findVar: typeof runtime.DFL?.findVar === "function" ? runtime.DFL.findVar : undefined,
+      findModuleByExport,
+    });
+    if (!component) {
+      console.warn(
+        "[ThemeDeck] app context menu component was not found; Choose ThemeDeck music will be unavailable"
+      );
+      return null;
+    }
+    const unhook = hookAppMenuRender(component, {
+      patchMenuItems: (tree, appId) => patchMenuItems(tree, appId),
+      extractAppId: (value) => extractAppId(value),
+    });
+    if (!unhook) {
+      console.warn(
+        "[ThemeDeck] app context menu render could not be hooked safely; Choose ThemeDeck music will be unavailable"
+      );
+      return null;
+    }
+    console.log("[ThemeDeck] hooked app context menu");
+    return unhook;
   } catch (error) {
     console.error("[ThemeDeck] app menu creation patch failed", error);
+    return null;
   }
-  return () => { active = false; patches.reverse().forEach(patch => patch.unpatch()); };
 };
 
 const patchShowContextMenu = () => {
