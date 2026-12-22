@@ -16,6 +16,8 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 This beta adds optional **hover music**: highlight a game on Home (including Recent Games) or in your Library and its assigned music plays, with an option to show or hide the Now Playing card. It also includes the v4.0.1-beta.1 Steam Client Beta menu fix. Existing music and assignments are preserved.
 
+**Steam stable compatibility:** The owner reports v4.1.0-beta.1 working on a Steam Deck using Steam's stable channel, with version **3.9.10** shown on the Deck.
+
 1. Go to https://github.com/BrenticusMaximus/ThemeDeck/releases/ and download the latest ZIP, not the source code.
 
 2. Put it anywhere on your steam deck where you'll be able to find it later.
@@ -81,13 +83,14 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - Fixed Big Picture route detection so hover music correctly recognizes the Home page.
 - Includes the v4.0.1-beta.1 **Choose ThemeDeck music...** menu fix for the Steam Client Beta.
 - Tested on a Steam Deck: music starts and stops correctly while moving across Recent Games tiles.
+- Owner also reports this version working with Steam's stable channel on a Steam Deck showing version **3.9.10**.
 
 ## December 1, 2026 Beta Update (v4.0.1-beta.1)
 
 - Restored **Choose ThemeDeck music...** in game Manage menus on the new Steam Client Beta.
 - Steam's build changes removed the old menu signature used by ThemeDeck. The new hook identifies app menus by their structure and methods, rather than CSS class names or that bundle signature.
 - Handles Steam's lazily bound menu rendering and repeated renders, keeping one ThemeDeck entry per menu.
-- Retains the older menu hooks for compatibility; stable-client testing is still pending.
+- Retains the older menu hooks for compatibility. Stable-channel compatibility was subsequently reported by the owner for v4.1.0-beta.1 on a Steam Deck showing version **3.9.10**.
 - Tested on a beta-channel Steam Deck with Owlboy and Balatro: the entry opens the correct music chooser, repeated menu opening does not duplicate it, and assigned music still plays. Automated menu-hook and existing playlist/support tests pass.
 - This update changes frontend menu integration only. Music files and assignments are unchanged.
 
