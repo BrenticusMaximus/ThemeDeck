@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0 - 2026-12-22
+- Adds optional play on hover for game tiles on Home, Recent Games, and in the Library.
+- Adds a separate Now Playing card toggle for hover music.
+- Fixes Big Picture route detection for hover playback and restores the game music chooser in Steam Client Beta menus.
+- Owner reports compatibility with Steam stable on a Steam Deck showing version 3.9.10.
+- Published as the latest stable release.
+
 ## 3.1.7 - 2026-11-02
 - Adds a disabled-by-default, opt-in background-app music setting below the launch stop timing controls (issue #8).
 - Allows game/global/store music in the full Steam menu while apps run; stops when gameplay regains focus.
