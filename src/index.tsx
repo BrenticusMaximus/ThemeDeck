@@ -417,6 +417,10 @@ const getSteamLibraryGames = callable<[], SteamLibraryGamesResponse>(
 
 const TRACKS_UPDATED_EVENT = "themedeck:tracks-updated";
 const AUDIO_EXTENSIONS = ["mp3", "aac", "flac", "ogg", "wav", "m4a"];
+const HOVER_PLAY_STORAGE_KEY = "themedeck:hoverPlay";
+const HOVER_PLAY_EVENT = "themedeck:hover-play-changed";
+const HOVER_CARD_STORAGE_KEY = "themedeck:hoverShowNowPlaying";
+const HOVER_CARD_EVENT = "themedeck:hover-card-changed";
 const AUTO_PLAY_STORAGE_KEY = "themedeck:autoPlay";
 const AUTO_PLAY_EVENT = "themedeck:auto-play-changed";
 const GLOBAL_AMBIENT_ENABLED_STORAGE_KEY = "themedeck:globalAmbientEnabled";
@@ -622,6 +626,13 @@ const isBackgroundMenuPlaybackAllowed = (): boolean => {
 };
 const shouldBlockRunningPlayback = (): boolean =>
   runningGameAppId !== null && !isBackgroundMenuPlaybackAllowed();
+
+const readHoverPlaySetting = (): boolean => readPreference(HOVER_PLAY_STORAGE_KEY, false);
+const persistHoverPlaySetting = (value: boolean) =>
+  persistPreference(HOVER_PLAY_STORAGE_KEY, HOVER_PLAY_EVENT, value);
+const readHoverCardSetting = (): boolean => readPreference(HOVER_CARD_STORAGE_KEY, true);
+const persistHoverCardSetting = (value: boolean) =>
+  persistPreference(HOVER_CARD_STORAGE_KEY, HOVER_CARD_EVENT, value);
 
 const readAutoPlaySetting = (): boolean =>
   readPreference(AUTO_PLAY_STORAGE_KEY, true);
@@ -3137,6 +3148,7 @@ const NowPlayingCard = ({gamePage = false}: {gamePage?: boolean}) => {
   const playback = usePlaybackStateValue();
   const appId = playback.appId;
   const [cardSettings] = useNowPlayingCardSettings();
+  useBooleanPreference(readHoverCardSetting, persistHoverCardSetting, HOVER_CARD_EVENT);
 
   const playingTrack = useMemo(() => {
     if (!appId || !cardSettings.enabled) {
@@ -3195,7 +3207,7 @@ const NowPlayingCard = ({gamePage = false}: {gamePage?: boolean}) => {
     textOverflow: "ellipsis",
   };
 
-  if (!parsedNowPlaying || (gamePage ? playback.appId !== activeDetailRouteAppId : (playback.appId ?? 0) > 0)) {
+  if (!parsedNowPlaying || (gamePage ? playback.appId !== activeDetailRouteAppId : ((playback.appId ?? 0) > 0 && !(readHoverPlaySetting() && readHoverCardSetting() && isHoverPlaybackRoute())))) {
     return null;
   }
 
@@ -4021,6 +4033,118 @@ const refreshStoreContext = async () => {
   }
 };
 
+// Keep tile focus separate from detail/menu focus: opening a context menu must
+// not accidentally opt users into hover playback.
+let hoveredGameAppId: number | null = null;
+let stopHoverPlaybackWatcher: (() => void) | null = null;
+
+const getRouterPath = (): string => {
+  try {
+    const instance =
+      window.SteamUIStore?.GetFocusedWindowInstance?.() ??
+      Router.WindowStore?.GamepadUIMainWindowInstance;
+    // Big Picture's BrowserWindow reports "/index.html"; the router history has the real route.
+    return String((instance as any)?.m_history?.location?.pathname || getLibraryPath());
+  } catch {
+    return getLibraryPath();
+  }
+};
+
+const isHoverPlaybackRoute = (): boolean => {
+  const path = getRouterPath();
+  return /^\/(?:library|home)(?:\/|$)/.test(path) &&
+    !readAppIdFromRouteSignals() && !isStorePath() && !isThemeDeckRouteActive();
+};
+
+const tileAppIdFromElement = (target: Element | null): number | null => {
+  // Inspect only the target's ancestry, never sibling tiles in a grid.
+  for (let element = target, depth = 0; element && depth < 8; element = element.parentElement, depth++) {
+    for (const attribute of ["data-appid", "data-app-id", "data-gameid"]) {
+      const id = extractAppId(element.getAttribute(attribute));
+      if (id) return id;
+    }
+    const href = element.getAttribute("href") ?? "";
+    const match = href.match(/(?:\/library\/app\/|steam:\/\/(?:rungameid|run)\/)(\d+)/);
+    if (match) return extractAppId(match[1]);
+    // Steam's React game capsules usually carry the overview on their owner.
+    const fiberKey = Object.keys(element).find(key => key.startsWith("__reactFiber$") || key.startsWith("__reactInternalInstance$"));
+    let fiber = fiberKey ? (element as any)[fiberKey] : null;
+    for (let level = 0; fiber && level < 6; level++, fiber = fiber.return) {
+      const props = fiber.memoizedProps;
+      const id = extractAppId(props?.overview?.appid, props?.app?.appid, props?.appid, props?.appId);
+      if (id) return id;
+    }
+  }
+  return null;
+};
+
+const startHoverPlaybackWatcher = () => {
+  let pending: number | null = null;
+  let candidate: number | null = null;
+  let pointerTarget: Element | null = null;
+  const documents = new Set<Document>();
+  const lastFocused = new Map<Document, Element | null>();
+  const select = (id: number | null) => {
+    if (id === candidate) return;
+    candidate = id;
+    if (pending !== null) window.clearTimeout(pending);
+    pending = window.setTimeout(() => {
+      pending = null;
+      hoveredGameAppId = candidate;
+      scheduleAutoPlaybackFromContext();
+    }, 180);
+  };
+  const fromEvent = (event: Event) => {
+    pointerTarget = event.type === "pointerover" && event.target && (event.target as Element).nodeType === 1
+      ? event.target as Element : null;
+    refresh();
+  };
+  const leave = () => { pointerTarget = null; select(null); };
+  const refresh = () => {
+    if (!readHoverPlaySetting() || !isHoverPlaybackRoute()) {
+      pointerTarget = null;
+      select(null);
+      return;
+    }
+    for (const doc of documents) {
+      // Steam controller navigation can move its focus class without DOM focus.
+      const focused = doc.querySelector(".gpfocus") ?? doc.activeElement;
+      if (lastFocused.has(doc) && lastFocused.get(doc) !== focused) pointerTarget = null;
+      lastFocused.set(doc, focused);
+      const id = tileAppIdFromElement(pointerTarget?.isConnected ? pointerTarget : null) ??
+        tileAppIdFromElement(focused);
+      if (id) { select(id); return; }
+    }
+    select(null);
+  };
+  const attach = () => {
+    const mainDocument = Router.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
+    for (const doc of [document, mainDocument]) {
+      if (!doc || documents.has(doc)) continue;
+      documents.add(doc);
+      doc.addEventListener("pointerover", fromEvent, true);
+      doc.addEventListener("focusin", fromEvent, true);
+      doc.addEventListener("focusout", fromEvent, true);
+      doc.addEventListener("gamepadfocus", fromEvent, true);
+      doc.addEventListener("pointerleave", leave);
+    }
+    refresh();
+  };
+  attach();
+  const timer = window.setInterval(attach, 150);
+  window.addEventListener(HOVER_PLAY_EVENT, refresh);
+  stopHoverPlaybackWatcher = () => {
+    window.clearInterval(timer);
+    if (pending !== null) window.clearTimeout(pending);
+    window.removeEventListener(HOVER_PLAY_EVENT, refresh);
+    for (const doc of documents) {
+      for (const name of ["pointerover", "focusin", "focusout", "gamepadfocus"]) doc.removeEventListener(name, fromEvent, true);
+      doc.removeEventListener("pointerleave", leave);
+    }
+    hoveredGameAppId = null;
+  };
+};
+
 const resolveAutoTrackFromContext = (): GameTrack | null => {
   if (shouldBlockRunningPlayback()) {
     return null;
@@ -4037,6 +4161,12 @@ const resolveAutoTrackFromContext = (): GameTrack | null => {
     if (gameTrack) {
       return gameTrack;
     }
+  }
+
+  if (!effectiveAppId && readHoverPlaySetting() && isHoverPlaybackRoute() &&
+      hoveredGameAppId && (launchActivityAppId === null || isBackgroundMenuPlaybackAllowed())) {
+    const gameTrack = latestTracksForAutoPlay[hoveredGameAppId];
+    if (gameTrack) return gameTrack;
   }
 
   // Never promote global/store ambient while an app launch/run is in progress.
@@ -4508,6 +4638,7 @@ const startAutoPlaybackCoordinator = () => {
   ambientInterruptionModeRuntime = readAmbientInterruptionModeSetting();
   launchStopModeRuntime = readLaunchStopModeSetting();
   masterVolumeRuntime = readMasterVolumeSetting() / 100;
+  startHoverPlaybackWatcher();
   startSystemLifecycleWatcher();
   startDesktopModeWatcher();
   startRunningGameWatcher();
@@ -4516,6 +4647,7 @@ const startAutoPlaybackCoordinator = () => {
   stopAutoPlaybackSubscription = subscribePlayback(() => {
     scheduleAutoPlaybackFromContext();
   });
+  window.addEventListener(HOVER_PLAY_EVENT, scheduleAutoPlaybackFromContext);
   window.addEventListener(AUTO_PLAY_EVENT, scheduleAutoPlaybackFromContext);
   window.addEventListener(
     GLOBAL_AMBIENT_ENABLED_EVENT,
@@ -4549,11 +4681,14 @@ const stopAutoPlaybackCoordinator = () => {
     return;
   }
   autoPlaybackStarted = false;
+  stopHoverPlaybackWatcher?.();
+  stopHoverPlaybackWatcher = null;
   stopSystemLifecycleWatcher();
   stopRunningGameWatcher();
   stopMainMenuWatcher();
   stopAutoPlaybackSubscription?.();
   stopAutoPlaybackSubscription = null;
+  window.removeEventListener(HOVER_PLAY_EVENT, scheduleAutoPlaybackFromContext);
   window.removeEventListener(AUTO_PLAY_EVENT, scheduleAutoPlaybackFromContext);
   window.removeEventListener(
     GLOBAL_AMBIENT_ENABLED_EVENT,
@@ -4976,6 +5111,8 @@ const Content = () => {
     new Set()
   );
   const [autoPlay, setAutoPlay] = useAutoPlaySetting();
+  const [hoverPlay, setHoverPlay] = useBooleanPreference(readHoverPlaySetting, persistHoverPlaySetting, HOVER_PLAY_EVENT);
+  const [hoverCard, setHoverCard] = useBooleanPreference(readHoverCardSetting, persistHoverCardSetting, HOVER_CARD_EVENT);
   const [globalAmbientEnabled, setGlobalAmbientEnabled] =
     useGlobalAmbientEnabledSetting();
   const [storeTrackEnabled, setStoreTrackEnabled] = useStoreTrackEnabledSetting();
@@ -6185,6 +6322,24 @@ const Content = () => {
               onChange={(value) => setAutoPlay(value)}
             />
           </PanelSectionRow>
+          <PanelSectionRow>
+            <ToggleField
+              checked={hoverPlay}
+              label="Play music when hovering over a game"
+              description="Play assigned music when you hover over a game tile or highlight it with a controller on Home or in your Library. Off by default."
+              onChange={setHoverPlay}
+            />
+          </PanelSectionRow>
+          {hoverPlay && (
+            <PanelSectionRow>
+              <ToggleField
+                checked={hoverCard}
+                label="Show Now Playing card for hover music"
+                description="Show the song card on Home and in the Library while hover music plays. Turn off to play hover music without the card."
+                onChange={setHoverCard}
+              />
+            </PanelSectionRow>
+          )}
           <PanelSectionRow>
             <div style={{ width: "100%" }}>
               <div style={{ fontWeight: 600 }}>

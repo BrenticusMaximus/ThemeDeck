@@ -12,9 +12,9 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 **Latest stable release: [ThemeDeck v4.0.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.0.0)** — [Download ThemeDeck-v4.0.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.0.0/ThemeDeck-v4.0.0.zip).
 
-**Steam Client Beta compatibility test: [ThemeDeck v4.0.1-beta.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.0.1-beta.1)** — [Download ThemeDeck-v4.0.1-beta.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.0.1-beta.1/ThemeDeck-v4.0.1-beta.1.zip).
+**Latest beta: [ThemeDeck v4.1.0-beta.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.1.0-beta.1)** — [Download ThemeDeck-v4.1.0-beta.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.1.0-beta.1/ThemeDeck-v4.1.0-beta.1.zip).
 
-If music still plays but **Choose ThemeDeck music...** is missing from a game's Manage menu after the Steam Client Beta update, use this beta build. It restores the menu entry using the new menu structure, without depending on CSS class names. This is a prerelease tested on a Steam Deck running the new client beta; compatibility with older stable clients has not yet been verified. Existing music and assignments are preserved.
+This beta adds optional **hover music**: highlight a game on Home (including Recent Games) or in your Library and its assigned music plays, with an option to show or hide the Now Playing card. It also includes the v4.0.1-beta.1 Steam Client Beta menu fix. Existing music and assignments are preserved.
 
 1. Go to https://github.com/BrenticusMaximus/ThemeDeck/releases/ and download the latest ZIP, not the source code.
 
@@ -72,6 +72,15 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - Works with both installed and uninstalled games in your library.
 
 ## Release Updates
+
+## December 22, 2026 Beta Update (v4.1.0-beta.1)
+
+- New: **Play music when hovering over a game**. Highlighting a game tile with the controller, touch, or a mouse on Home (including Recent Games) or in the Library plays that game's assigned music. Off by default and independent of **Auto play on game page**.
+- New: **Show Now Playing card for hover music** (on by default, shown when hover music is enabled). Turn it off to hear hover music without the song card on Home and in the Library.
+- A short delay prevents rapid track changes while scrolling. Games without music fall back to existing ambient behavior; launch, background-app, Desktop Mode, and sleep restrictions still apply.
+- Fixed Big Picture route detection so hover music correctly recognizes the Home page.
+- Includes the v4.0.1-beta.1 **Choose ThemeDeck music...** menu fix for the Steam Client Beta.
+- Tested on a Steam Deck: music starts and stops correctly while moving across Recent Games tiles.
 
 ## December 1, 2026 Beta Update (v4.0.1-beta.1)
 
@@ -244,3 +253,9 @@ Deletion is paused while ThemeDeck is preparing a preview or downloading audio. 
 ## Background app music (v3.1.7)
 
 Below **Stop music after pressing Play**, enable **Allow music while games/apps run in the background** to hear game-page, global/ambient, or store music while browsing the full Steam menu with an app still running. The setting is off by default and is saved between restarts. Returning to gameplay stops ThemeDeck audio; the running-app screen and side overlays do not start it. Existing launch timing, sleep, and Desktop Mode restrictions still apply.
+
+## Optional hover music
+
+Enable **Play music when hovering over a game** in ThemeDeck settings to play a game's assigned playlist while hovering over its tile or highlighting it with a controller on Home or in the Library. The setting is off by default and independent of **Auto play on game page**. A short delay avoids rapid track changes while browsing. Games without music use the existing ambient behavior. Game launch, background-app, Desktop Mode, and sleep restrictions still apply.
+
+When hover music is enabled, **Show Now Playing card for hover music** controls whether the song card appears on Home and in the Library during hover playback. It is on by default; turn it off to keep the screen uncluttered. The card on game pages is unaffected.

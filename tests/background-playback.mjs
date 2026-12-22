@@ -10,7 +10,7 @@ const functions = tree.statements.filter(node => ts.isVariableStatement(node) &&
 const settings = new Map();
 let visible = true, focused = 769, path = '/library/home', sideMenu = false, stops = [], scheduled = 0;
 const window = {localStorage: {getItem: key => settings.get(key) ?? null}, SteamUIStore: {MainWindowVisible: {get Value() {return visible;}}, GetWindowForRunningAppNavigation: () => ({get LocationPathName() {return path;}, IsMainGamepadUIWindow: () => true, MenuStore: {IsAnySideMenuVisible: () => sideMenu}})}, FocusedAppWindowStore: {GetFocusedAppID: () => focused}};
-const sandbox = {window, console, readAutoPlaySetting: () => true, getLibraryPath: () => path,
+const sandbox = {window, console, readHoverPlaySetting: () => false, readAutoPlaySetting: () => true, getLibraryPath: () => path,
   isEligibleRunningAppId: id => id > 0, logClient: () => {}, captureGlobalAmbientResumeSnapshot: () => {},
   stopPlayback: (_, why) => stops.push(why), scheduleAutoPlaybackFromContext: () => scheduled++,
   readAppIdFromRouteSignals: () => null, isStorePath: () => path === '/store', readStoreTrackEnabledSetting: () => true,
