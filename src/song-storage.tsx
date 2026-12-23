@@ -6,6 +6,8 @@ import { getErrorMessage } from "./error-message";
 type FileEntry = { id: string; name: string; path: string; category: string; bytes: number; assignments: string[] };
 type Storage = { files: FileEntry[]; total_bytes: number; download_bytes: number; preview_bytes: number; unused_bytes: number; missing_assignments: string[]; busy: boolean };
 type Result = { storage: Storage; freed_bytes: number; errors?: string[] };
+type Backup = { path: string; bytes: number; file_count: number; assignment_count: number; missing_files: { assignment: string; path: string }[] };
+const backupSongs = callable<[], Backup>("backup_songs");
 const load = callable<[], Storage>("get_song_storage");
 const remove = callable<[id: string, removeAssignments: boolean, expectedAssignments: string[]], Result>("delete_song_storage");
 const cleanup = callable<[category: string], Result>("clean_song_storage");
@@ -27,6 +29,7 @@ export const SongStorage = ({ Button, onChanged, embedded = false, onClose }: { 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [backingUp, setBackingUp] = useState(false);
   const [filter, setFilter] = useState("all");
   const [visibleCount, setVisibleCount] = useState(30);
   const [pending, setPending] = useState<Action | null>(null);
@@ -48,6 +51,16 @@ export const SongStorage = ({ Button, onChanged, embedded = false, onClose }: { 
   useEffect(() => { void refresh(); }, []);
   useEffect(() => { if (pending) focusButton(confirmationRef.current); }, [pending]);
   useEffect(() => { if (storage && !busy) focusButton(refreshRef.current); }, [!!storage]);
+  const backup = async () => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
+    setBusy(true); setBackingUp(true); setError(""); setNotice("");
+    try {
+      const result = await backupSongs();
+      setNotice(`Backup saved: ${result.path}\n${result.file_count} audio files across ${result.assignment_count} assignments (${storageSize(result.bytes)}).${result.missing_files.length ? `\nWARNING: ${result.missing_files.length} missing files could not be included:\n${result.missing_files.map((file) => `${assignmentLabel(file.assignment)}: ${file.path}`).join("\n")}` : ""}`);
+    } catch (error) { setError(getErrorMessage(error, "Unable to back up songs")); }
+    finally { setBusy(false); setBackingUp(false); actionInFlight.current = false; }
+  };
   const confirm = async () => {
     if (!pending || actionInFlight.current) return;
     actionInFlight.current = true;
@@ -78,12 +91,14 @@ export const SongStorage = ({ Button, onChanged, embedded = false, onClose }: { 
         {!embedded && <p>Manage songs downloaded by ThemeDeck and cached YouTube previews. Your own music outside these folders is not listed or deleted.</p>}
         <p style={{margin: "4px 0"}}>Deleting a file permanently removes it and clears all its assignments. Your own music outside ThemeDeck folders is excluded.</p>
         {storage && <p>Total: <strong>{storageSize(storage.total_bytes)}</strong> · Downloads: {storageSize(storage.download_bytes)} · Previews: {storageSize(storage.preview_bytes)} · Unused: {storageSize(storage.unused_bytes)}</p>}
-        {storage?.busy && <p>A preview or download is in progress. Deletion is paused; refresh after it finishes.</p>}
+        <p>Back up all assigned songs, including local music, playlists, and global/store music, to a ZIP in ~/Music/ThemeDeck-backups. Includes a readable game/song list and assignment settings. Unassigned files are excluded.</p>
+        {storage?.busy && <p>A preview, download, or backup is in progress. Storage actions are paused; refresh after it finishes.</p>}
         {error && <p role="alert" style={{ color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{error}</p>}
-        {notice && <p role="status">{notice}</p>}
+        {notice && <p role="status" style={{ whiteSpace: "pre-wrap" }}>{notice}</p>}
       </div></Row>
       <Row><div ref={refreshRef} style={{ display: "flex", flexDirection: embedded ? "row" : "column", flexWrap: "wrap", gap: 6, width: "100%" }}>
         <Button disabled={busy || !!pending} onClick={refresh} onCancel={back}>Refresh storage</Button>
+        <Button disabled={!!locked || !storage} onClick={backup} onCancel={back}>{backingUp ? "Backing up songs…" : "Back up all assigned songs"}</Button>
         <Button disabled={!!locked || !storage?.files.some((file) => file.category === "previews" && !file.assignments.length)} onClick={() => setPending({ category: "previews", description: "Delete all unused cached previews? Assigned files will be kept. You can download previews again." })} onCancel={back}>Clear cached previews</Button>
         <Button disabled={!!locked || !storage?.files.some((file) => !file.assignments.length)} onClick={() => setPending({ category: "unused", description: "Permanently delete all unassigned ThemeDeck downloads and previews? Assigned songs and your own local music will be kept." })} onCancel={back}>Delete all unused files</Button>
         {!!storage?.missing_assignments.length && <Button disabled={!!locked} onClick={() => setPending({ missing: true, description: `Clear ${storage.missing_assignments.length} assignments whose files are missing? This removes broken references without deleting any files.` })} onCancel={back}>Clear missing-file assignments ({storage.missing_assignments.length})</Button>}

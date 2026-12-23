@@ -7118,7 +7118,7 @@ const Content = () => {
       </div>
       <PanelSection title="Song storage">
         <PanelSectionRow><ControllerButton onClick={() => Navigation.Navigate("/themedeck/storage")}>
-          Manage downloaded songs and preview cache
+          Manage songs, backups, and preview cache
         </ControllerButton></PanelSectionRow>
       </PanelSection>
       <PanelSection title="Auto-assign missing game tracks (yt-dlp)">

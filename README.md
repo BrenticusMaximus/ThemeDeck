@@ -10,9 +10,9 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 ## Install Package
 
-**Latest stable release: [ThemeDeck v4.1.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.1.1)** — [Download ThemeDeck-v4.1.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.1.1/ThemeDeck-v4.1.1.zip).
+**Latest stable release: [ThemeDeck v4.2.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.0)** — [Download ThemeDeck-v4.2.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.2.0/ThemeDeck-v4.2.0.zip).
 
-This release fixes **hover music on Windows**, improves Windows YouTube setup, library discovery, and local-file browsing, and adds full error-log export. Hover playback has been confirmed working on Windows and Steam Deck. Existing music, assignments, and settings are preserved.
+This release adds **ZIP backups of all assigned songs**: local music, YouTube downloads, playlists, and global/store music, with a readable game/song list and preserved assignment settings. Open **Song storage → Manage songs, backups, and preview cache → Back up all assigned songs**. Backups are saved to **`~/Music/ThemeDeck-backups`**. Includes the previous Windows hover music and YouTube support fixes. Existing music, assignments, and settings are preserved.
 
 **Steam stable compatibility:** The owner reports v4.1.0 working on a Steam Deck using Steam's stable channel, with version **3.9.10** shown on the Deck.
 
@@ -72,8 +72,20 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - View a list of games still missing music.
 - See live name-loading progress while that missing-games list is built.
 - Works with both installed and uninstalled games in your library.
+- Back up all assigned songs and playlists to a ZIP, including a readable game/song list and assignment settings.
 
 ## Release Updates
+
+## December 23, 2026 Update (v4.2.0)
+
+- Added **Back up all assigned songs** in Song storage, including the inline panel on the music chooser. Thanks to [mavproductions for the backup suggestion (#44)](https://github.com/BrenticusMaximus/ThemeDeck/issues/44).
+- Saves a timestamped ZIP to **`~/Music/ThemeDeck-backups`** and displays its full path, size, and file/assignment counts.
+- Includes assigned local music, downloaded songs, every playlist entry, and global/store music. Shared audio files are stored once; unassigned downloads and cached previews are excluded.
+- Includes `songs.txt` with game/song names, `tracks.json` with original assignments and playback settings, and `manifest.json` mapping original paths to files in the ZIP.
+- Reports missing files both on screen and inside the backup. Read/write failures do not leave a completed ZIP. Backup file I/O runs off the backend event loop, and storage cleanup is locked while a backup is running.
+- Recovery is manual: extract the ZIP and reassign the audio files. There is no automatic restore button, and frontend preferences/downloader credentials are not included.
+- Build and automated backup, storage UI, and regression tests pass except for the known pre-existing `tests/assignment-dates.py` failure. The new backup feature has not yet been tested directly on Steam Deck.
+- Preserves existing music, assignments, and settings; includes all v4.1.1 fixes.
 
 ## December 23, 2026 Update (v4.1.1)
 
@@ -256,7 +268,15 @@ ThemeDeck keeps recorded assignment dates first. On startup, older YouTube assig
 
 ## Song storage management (v3.1.5)
 
-Open **Song storage → Manage downloaded songs and preview cache** in ThemeDeck. The page shows total download/cache usage and files sorted largest first. Filter by downloads, previews, or unused files. Use **Delete from disk** for an individual file, **Clear cached previews**, or **Delete all unused files**. Permanent deletion requires confirmation; assigned files show every affected game/global/store assignment. Cleanup keeps files that are still assigned.
+Open **Song storage → Manage songs, backups, and preview cache** in ThemeDeck. The page shows total download/cache usage and files sorted largest first. Filter by downloads, previews, or unused files. Use **Delete from disk** for an individual file, **Clear cached previews**, or **Delete all unused files**. Permanent deletion requires confirmation; assigned files show every affected game/global/store assignment. Cleanup keeps files that are still assigned.
+
+### Song backups
+
+Choose **Back up all assigned songs** on the Song storage page (also available in a game's inline Song storage panel). A timestamped ZIP is saved in **`~/Music/ThemeDeck-backups`** (`/home/deck/Music/ThemeDeck-backups` on Steam Deck); the full path and size appear when it finishes. Each backup is a separate file.
+
+Backups include every assigned audio file, including your own local music, all playlist entries, and global/store music. Shared files are included only once. `songs.txt` lists games and song titles, `tracks.json` preserves assignments and playback settings, and `manifest.json` maps original files to their paths inside the ZIP. Game names come from locally available Steam library data, with game IDs as a fallback. Missing files are prominently reported and listed inside the backup; unreadable files or write failures fail the backup without leaving a completed ZIP.
+
+Unassigned downloads/previews, frontend preferences, and downloader credentials are excluded. To recover manually, extract the ZIP and reassign its audio files in ThemeDeck. There is no automatic restore button; original absolute paths in `tracks.json` do not automatically point to the extracted audio. Keep a copy on another device for protection against drive failure.
 
 **Unassign music** removes the assignment and keeps the file. For a ThemeDeck download, **Delete downloaded file from disk** also appears on the assignment screen. Confirming it deletes the file and clears all assignments using it. Music outside ThemeDeck's download/cache folders is never deleted by these controls. If files were deleted manually, **Clear missing-file assignments** removes their broken references. Failed automatic playback is not retried continuously; an assignment change or an explicit Play action allows another attempt.
 

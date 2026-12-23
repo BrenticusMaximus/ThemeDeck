@@ -114,6 +114,90 @@ class Plugin:
     async def get_tracks(self) -> dict[str, dict[str, Any]]:
         return self._tracks
 
+    async def backup_songs(self) -> dict[str, Any]:
+        """Snapshot assignments and stream their audio to a ZIP off the event loop."""
+        if self._storage_lock.locked():
+            raise RuntimeError("A download, preview, or backup is in progress. Try again when it finishes.")
+        async with self._storage_lock:
+            tracks = json.loads(json.dumps(self._tracks))
+            worker = asyncio.create_task(asyncio.to_thread(self._write_song_backup, tracks))
+            try:
+                return await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                # Cancelling an RPC does not stop its disk-writing thread.
+                # Keep transfers/deletions locked until that thread finishes.
+                try:
+                    await worker
+                finally:
+                    raise
+
+    def _write_song_backup(self, tracks: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        destination = Path.home() / "Music" / "ThemeDeck-backups"
+        destination.mkdir(parents=True, exist_ok=True)
+        try:
+            games, _ = self._read_steam_library_games()
+        except OSError:
+            games = []
+        names = {str(game["appid"]): game["name"] for game in games}
+        created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        files: dict[Path, str] = {}
+        missing: list[dict[str, str]] = []
+        assignments: dict[str, Any] = {}
+        listing = ["ThemeDeck song backup", f"Created: {created}", ""]
+        for key, track in tracks.items():
+            label = ("Global ambient" if key == self._global_track_key else
+                     "Store" if key == self._store_track_key else names.get(key, f"Game {key}"))
+            listing.append(f"{label} [{key}]")
+            songs = []
+            for item in self._playlist_entries(track):
+                path = Path(item["path"]).expanduser().resolve()
+                archived = None
+                if path.is_file():
+                    if path not in files:
+                        # Numeric directories prevent collisions and unsafe archive names.
+                        basename = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", path.name)
+                        files[path] = f"audio/{len(files) + 1:04d}/{basename}"
+                    archived = files[path]
+                else:
+                    missing.append({"assignment": key, "path": str(path)})
+                songs.append({"track": item, "archive_path": archived})
+                listing.append(f"  - {item.get('filename') or path.name}")
+                listing.append(f"    Original: {item['path']}")
+                listing.append(f"    Backup: {archived or 'MISSING — audio not included'}")
+            assignments[key] = {"name": label, "songs": songs}
+            listing.append("")
+        manifest = {"format": "themedeck-song-backup", "version": 1,
+                    "created_at": created, "assignments": assignments, "missing_files": missing}
+        fd, temporary = tempfile.mkstemp(
+            prefix=f"ThemeDeck-songs-{time.strftime('%Y%m%d-%H%M%S')}-",
+            suffix=".zip.partial", dir=str(destination))
+        os.close(fd)
+        partial = Path(temporary)
+        final = partial.with_suffix("")
+        try:
+            with zipfile.ZipFile(partial, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+                for path, archived in files.items():
+                    archive.write(path, archived)
+                archive.writestr("tracks.json", json.dumps(tracks, ensure_ascii=False, indent=2))
+                archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+                archive.writestr("songs.txt", "\n".join(listing))
+                archive.writestr("README.txt",
+                    "ThemeDeck song backup\n\n"
+                    "audio/ contains all available assigned songs, including local files and playlists.\n"
+                    "Shared files are stored once. Unassigned downloads and previews are not included.\n"
+                    "songs.txt lists games and song titles; manifest.json maps original paths to ZIP paths.\n"
+                    "tracks.json preserves original assignments, playlist order, and playback settings.\n"
+                    "Missing files are listed in manifest.json and songs.txt; they could not be backed up.\n\n"
+                    "To recover manually, extract this ZIP and assign the audio files in ThemeDeck.\n"
+                    "Original absolute paths in tracks.json will not automatically point to extracted audio.\n"
+                    "This is a song backup, not a backup of frontend preferences or downloader credentials.\n")
+            os.replace(partial, final)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+        return {"path": str(final), "bytes": final.stat().st_size,
+                "file_count": len(files), "assignment_count": len(tracks), "missing_files": missing}
+
     async def play_track_backend(
         self,
         path: str,

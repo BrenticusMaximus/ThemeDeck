@@ -23,6 +23,7 @@ function harness(componentName, overrides = {}) {
     delete_song_storage: async (...args) => {calls.push(['delete', ...args]); return {freed_bytes: 4096, storage: {...storage, files: [], total_bytes: 0}};},
     clean_song_storage: async category => {calls.push(['clean', category]); return {freed_bytes: 0, storage};},
     clear_missing_song_assignments: async () => {calls.push(['missing']); return {...storage, missing_assignments: []};},
+    backup_songs: async () => {calls.push(['backup']); return {path: '/home/deck/Music/ThemeDeck-backups/test.zip', bytes: 4096, file_count: 2, assignment_count: 3, missing_files: []};},
     ...overrides,
   };
   const output = {exports: {}};
@@ -92,4 +93,18 @@ assert.equal(direct.calls[0][0], 'delete');
 const local = harness('DeleteAssignedSong', {get_song_storage: async () => ({files: []})});
 await local.settle();
 assert.equal(local.tree, null, 'Do not offer deletion for external local music');
+const backup = harness('SongStorage');
+await backup.settle();
+await backup.click('Back up all assigned songs');
+assert.equal(backup.calls.map(call => call[0]).join(','), 'backup', 'Backup must not change assignments or stop playback');
+assert.match(backup.text(), /Backup saved: \/home\/deck\/Music\/ThemeDeck-backups\/test.zip/);
+const partialBackup = harness('SongStorage', {backup_songs: async () => ({path: '/backup.zip', bytes: 40, file_count: 0, assignment_count: 1, missing_files: [{assignment: '1', path: '/lost.mp3'}]})});
+await partialBackup.settle();
+await partialBackup.click('Back up all assigned songs');
+assert.match(partialBackup.text(), /WARNING: 1 missing files/);
+assert.match(partialBackup.text(), /Game 1: \/lost.mp3/);
+const backupFailure = harness('SongStorage', {backup_songs: async () => {throw {python_message: 'Not enough disk space'};}});
+await backupFailure.settle();
+await backupFailure.click('Back up all assigned songs');
+assert.match(backupFailure.text(), /Not enough disk space/);
 console.log('Storage UI confirmation, shared references, disk-space feedback, missing-reference repair, error display, and local-file protection checks passed');
