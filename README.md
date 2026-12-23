@@ -10,9 +10,9 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 ## Install Package
 
-**Latest stable release: [ThemeDeck v4.1.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.1.0)** — [Download ThemeDeck-v4.1.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.1.0/ThemeDeck-v4.1.0.zip).
+**Latest stable release: [ThemeDeck v4.1.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.1.1)** — [Download ThemeDeck-v4.1.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.1.1/ThemeDeck-v4.1.1.zip).
 
-This release adds optional **hover music**: highlight a game on Home (including Recent Games) or in your Library and its assigned music plays, with an option to show or hide the Now Playing card. It also includes the v4.0.1-beta.1 Steam Client Beta menu fix. Existing music and assignments are preserved.
+This release fixes **hover music on Windows**, improves Windows YouTube setup, library discovery, and local-file browsing, and adds full error-log export. Hover playback has been confirmed working on Windows and Steam Deck. Existing music, assignments, and settings are preserved.
 
 **Steam stable compatibility:** The owner reports v4.1.0 working on a Steam Deck using Steam's stable channel, with version **3.9.10** shown on the Deck.
 
@@ -27,6 +27,8 @@ This release adds optional **hover music**: highlight a game on Home (including 
 ## YouTube setup
 
 Use **Install YouTube support** (or **Update YouTube support**) inside ThemeDeck. ThemeDeck installs `yt-dlp` with its recommended dependencies and installs a private Deno runtime when a supported Deno executable is not already available.
+
+On Windows, use **Set up YouTube support** on the music chooser if yt-dlp is already installed but Deno is missing. Windows testing confirmed YouTube downloading and assignment work after completing setup.
 
 Firefox cookies are optional and disabled by default. YouTube may block ThemeDeck previews and downloads with sign-in or bot-verification checks. Firefox cookies can resolve this issue. Sign in to YouTube in Firefox on your Steam Deck, then enable **Use Firefox cookies for YouTube** in ThemeDeck. ThemeDeck passes this option directly to yt-dlp and does not modify your global yt-dlp configuration file.
 
@@ -72,6 +74,16 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - Works with both installed and uninstalled games in your library.
 
 ## Release Updates
+
+## December 23, 2026 Update (v4.1.1)
+
+- Fixed hover music on Windows Home and Library screens: recognize `/routes/library/...` paths, observe the active Steam UI document, and prevent broad store detection from incorrectly blocking Library hover playback.
+- Windows YouTube support now uses the Windows yt-dlp executable, Windows virtual-environment paths, and the Windows Deno runtime. Complete **Set up YouTube support** or **Update YouTube support** after upgrading if needed.
+- Improved Windows Steam library discovery, local-file browsing, path handling, and downloaded-song storage IDs.
+- Added **Error log & diagnostics** in ThemeDeck settings: show, copy, or save the full debug log with build, platform, and YouTube-support information. Includes hover-selection and YouTube-search diagnostics. Review exported logs before sharing; they may include usernames, file paths, and search queries.
+- Windows tester confirmed hover playback works and YouTube downloading/assignment works after setup. The owner confirmed the same hover-fix build works on Steam Deck.
+- Build and 12 automated test scripts pass, including hover and Windows-support regressions. The pre-existing `tests/assignment-dates.py` failure remains.
+- Preserves existing music files, assignments, settings, and hover opt-in behavior. Hover detection in Deck Shelves plugin rows remains unsupported.
 
 ## December 22, 2026 Update (v4.1.0)
 

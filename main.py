@@ -33,6 +33,10 @@ YTDLP_RELEASE_URLS = (
     "https://yt-dlp.org/downloads/latest/yt-dlp",
     "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux",
 )
+YTDLP_RELEASE_URLS_WINDOWS = (
+    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+    "https://yt-dlp.org/downloads/latest/yt-dlp.exe",
+)
 DENO_MINIMUM_VERSION = (2, 3, 0)
 DENO_RELEASE_BASE_URL = "https://github.com/denoland/deno/releases/latest/download"
 DENO_RELEASE_ASSETS = {
@@ -40,6 +44,8 @@ DENO_RELEASE_ASSETS = {
     ("linux", "amd64"): "deno-x86_64-unknown-linux-gnu.zip",
     ("linux", "aarch64"): "deno-aarch64-unknown-linux-gnu.zip",
     ("linux", "arm64"): "deno-aarch64-unknown-linux-gnu.zip",
+    ("windows", "amd64"): "deno-x86_64-pc-windows-msvc.zip",
+    ("windows", "x86_64"): "deno-x86_64-pc-windows-msvc.zip",
 }
 
 
@@ -63,14 +69,18 @@ class Plugin:
         self._youtube_support_settings_file = (
             self._settings_dir / "youtube-support.json"
         )
+        self._is_windows = os.name == "nt"
+        executable_suffix = ".exe" if self._is_windows else ""
         self._bin_dir = self._settings_dir / "bin"
-        self._yt_dlp_path = self._bin_dir / "yt-dlp"
+        self._yt_dlp_path = self._bin_dir / f"yt-dlp{executable_suffix}"
         self._yt_venv_dir = self._settings_dir / "ytvenv"
-        self._yt_venv_bin = self._yt_venv_dir / "bin"
-        self._yt_venv_python = self._yt_venv_bin / "python"
-        self._yt_venv_yt_dlp = self._yt_venv_bin / "yt-dlp"
+        self._yt_venv_bin = self._yt_venv_dir / (
+            "Scripts" if self._is_windows else "bin"
+        )
+        self._yt_venv_python = self._yt_venv_bin / f"python{executable_suffix}"
+        self._yt_venv_yt_dlp = self._yt_venv_bin / f"yt-dlp{executable_suffix}"
         self._deno_dir = self._settings_dir / "deno"
-        self._deno_path = self._deno_dir / "bin" / "deno"
+        self._deno_path = self._deno_dir / "bin" / f"deno{executable_suffix}"
         self._downloads_dir = self._settings_dir / "downloads"
         self._preview_dir = self._settings_dir / "previews"
         self._debug_log_file = Path.home() / "ThemeDeck" / "themedeck-debug.log"
@@ -534,7 +544,7 @@ class Plugin:
                 dirs[:] = [name for name in dirs if not (Path(directory) / name).is_symlink()]
                 for name in names:
                     path = Path(directory) / name
-                    file_id = str(Path(category) / path.relative_to(root))
+                    file_id = f"{category}/{path.relative_to(root).as_posix()}"
                     try:
                         self._storage_path(file_id)
                         if not path.is_file():
@@ -752,6 +762,25 @@ class Plugin:
         self._save_tracks()
         return self._tracks
 
+    async def get_local_file_roots(self) -> dict[str, Any]:
+        home = Path.home()
+        shortcuts: list[dict[str, str]] = [{"label": "Home", "path": str(home)}]
+        for label, child in (("Music", "Music"), ("Downloads", "Downloads")):
+            candidate = home / child
+            if candidate.is_dir():
+                shortcuts.append({"label": label, "path": str(candidate)})
+        if not self._is_windows:
+            sd_card = Path("/run/media/mmcblk0p1")
+            if sd_card.is_dir():
+                shortcuts.append({"label": "SD card", "path": str(sd_card)})
+        root = Path(home.anchor or os.sep)
+        shortcuts.append({"label": "Root", "path": str(root)})
+        return {
+            "home": str(home),
+            "separator": os.sep,
+            "shortcuts": shortcuts,
+        }
+
     async def list_directory(
         self, path: str | None = None
     ) -> dict[str, Any]:
@@ -778,8 +807,10 @@ class Plugin:
         except Exception as error:
             decky.logger.error(f"Failed to list directory {resolved}: {error}")
 
+        parent = resolved.parent
         return {
             "path": str(resolved),
+            "parent": "" if parent == resolved else str(parent),
             "dirs": directories,
             "files": files,
         }
@@ -922,6 +953,10 @@ class Plugin:
             if not cleaned_query:
                 raise ValueError("Search query is required")
 
+            self._log_info(
+                f"youtube search preflight query={cleaned_query!r} "
+                f"platform={platform.system()} deno={self._resolve_deno_path()}"
+            )
             yt_dlp = await self._require_yt_dlp_invocation()
             safe_limit = max(1, min(int(limit), 25))
 
@@ -1124,6 +1159,9 @@ class Plugin:
             if not path.is_file():
                 return None
             created = getattr(info, "st_birthtime", None)
+            if created is None and os.name == "nt":
+                # On Windows st_ctime is the file creation timestamp.
+                created = getattr(info, "st_ctime", None)
             if created is None and sys.platform.startswith("linux"):
                 # Python's Linux stat omits birth time; GNU stat reads it via statx.
                 result = subprocess.run(
@@ -1227,6 +1265,8 @@ class Plugin:
 
     def _build_backend_audio_env(self) -> dict[str, str]:
         env = dict(os.environ)
+        if self._is_windows:
+            return env
         uid = os.getuid()
         runtime_dir = env.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
         env["XDG_RUNTIME_DIR"] = runtime_dir
@@ -1346,11 +1386,125 @@ class Plugin:
         decky.logger.error(message)
         self._write_debug_log("error", message)
 
+    @staticmethod
+    def _diagnostic_value(value: Any, limit: int = 2000) -> str:
+        try:
+            if value is None or isinstance(value, (bool, int, float, list, tuple, dict)):
+                text = json.dumps(value, ensure_ascii=True, sort_keys=True)
+            else:
+                text = str(value)
+        except Exception:
+            text = repr(value)
+        cleaned = " ".join(text.split())
+        return cleaned[:limit]
+
+    def _error_log_export_dir(self) -> Path:
+        home = Path.home()
+        for candidate in (
+            home / "Desktop",
+            home / "OneDrive" / "Desktop",
+            home / "Downloads",
+        ):
+            try:
+                if candidate.is_dir():
+                    return candidate
+            except OSError:
+                continue
+        return home
+
+    async def get_error_log(
+        self, meta: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        log_exists = False
+        log_bytes = 0
+        log_lines = 0
+        log_text = ""
+        try:
+            if self._debug_log_file.is_file():
+                log_exists = True
+                raw = self._debug_log_file.read_bytes()
+                log_bytes = len(raw)
+                log_text = raw.decode("utf-8", errors="replace")
+                log_lines = len(log_text.splitlines())
+        except OSError as error:
+            log_text = f"<unable to read debug log: {error}>"
+
+        def exists(path: Path) -> bool:
+            try:
+                return path.is_file()
+            except OSError:
+                return False
+
+        lines = [
+            "==== ThemeDeck Error Log ====",
+            f"Generated: {generated_at}",
+            f"Platform: {platform.platform()}",
+            f"OS: {platform.system()} {platform.release()} ({platform.machine()})",
+            f"Python: {sys.version.splitlines()[0]}",
+            f"Python executable: {sys.executable}",
+            f"Settings directory: {self._settings_dir}",
+            f"Debug log file: {self._debug_log_file}",
+            f"Debug log stats: exists={log_exists} bytes={log_bytes} lines={log_lines}",
+            f"yt-dlp local: {self._yt_dlp_path} (exists={exists(self._yt_dlp_path)})",
+            f"yt-dlp venv: {self._yt_venv_yt_dlp} (exists={exists(self._yt_venv_yt_dlp)})",
+            f"yt-dlp venv python: {self._yt_venv_python} (exists={exists(self._yt_venv_python)})",
+            f"Deno: {self._deno_path} (exists={exists(self._deno_path)})",
+            f"Preferred yt-dlp source: {self._preferred_yt_dlp_source}",
+            f"Firefox cookies enabled: {self._use_firefox_cookies}",
+        ]
+        if isinstance(meta, dict):
+            for key in sorted(meta):
+                lines.append(f"Client {key}: {self._diagnostic_value(meta[key])}")
+        lines.extend(
+            [
+                "",
+                "==== Debug log contents ====",
+                log_text.rstrip("\n")
+                if log_text
+                else "(debug log is empty or does not exist)",
+                "",
+            ]
+        )
+        return {
+            "content": "\n".join(lines),
+            "path": str(self._debug_log_file),
+            "exists": log_exists,
+            "bytes": log_bytes,
+            "lines": log_lines,
+            "generated_at": generated_at,
+        }
+
+    async def export_error_log(
+        self, meta: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        report = await self.get_error_log(meta)
+        timestamp = time.strftime("%Y%m%d-%H%M%S")
+        filename = f"ThemeDeck-error-log-{timestamp}.txt"
+        target = self._error_log_export_dir() / filename
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(report["content"], encoding="utf-8")
+        except OSError:
+            target = self._settings_dir / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(report["content"], encoding="utf-8")
+        report["exported_path"] = str(target)
+        self._log_info(f"Error log exported to {target}")
+        return report
+
     def _read_localconfig_app_ids(self) -> list[int]:
-        candidates = [
+        candidates: list[Path] = []
+        for steam_root in self._get_steam_roots():
+            userdata = steam_root / "userdata"
+            if userdata not in candidates:
+                candidates.append(userdata)
+        for fallback in (
             Path.home() / ".local" / "share" / "Steam" / "userdata",
             Path.home() / ".steam" / "steam" / "userdata",
-        ]
+        ):
+            if fallback not in candidates:
+                candidates.append(fallback)
         app_ids: set[int] = set()
         for base in candidates:
             if not base.exists():
@@ -1418,6 +1572,33 @@ class Plugin:
             Path.home() / ".local" / "share" / "Steam",
             Path.home() / ".steam" / "steam",
         ]
+        if self._is_windows:
+            try:
+                import winreg
+
+                registry_locations = (
+                    (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
+                    (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
+                    (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam"),
+                )
+                for hive, key_path in registry_locations:
+                    try:
+                        with winreg.OpenKey(hive, key_path) as key:
+                            for value_name in ("SteamPath", "InstallPath"):
+                                try:
+                                    value, _ = winreg.QueryValueEx(key, value_name)
+                                except OSError:
+                                    continue
+                                if isinstance(value, str) and value.strip():
+                                    candidates.append(Path(value))
+                    except OSError:
+                        continue
+            except ImportError:
+                pass
+            for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES"):
+                program_files = os.environ.get(env_name)
+                if program_files:
+                    candidates.append(Path(program_files) / "Steam")
         seen: set[Path] = set()
         roots: list[Path] = []
         for candidate in candidates:
@@ -1629,14 +1810,41 @@ class Plugin:
             return None
         return cleaned
 
+    def _is_executable_path(self, path: str | Path) -> bool:
+        try:
+            candidate = Path(path)
+            if not candidate.is_file():
+                return False
+            if self._is_windows:
+                # Windows executes by extension; os.access(X_OK) is not meaningful.
+                return candidate.suffix.lower() in {".exe", ".com", ".bat", ".cmd"}
+            return os.access(candidate, os.X_OK)
+        except OSError:
+            return False
+
     def _resolve_yt_dlp_invocation(
         self, excluded: set[str] | None = None
     ) -> dict[str, Any] | None:
         excluded = excluded or set()
+        system_paths: list[str] = []
+        system_yt_dlp = shutil.which("yt-dlp")
+        if system_yt_dlp:
+            system_paths.append(system_yt_dlp)
+        try:
+            import sysconfig
+
+            user_scheme = sysconfig.get_preferred_scheme("user")
+            user_scripts = sysconfig.get_path("scripts", user_scheme)
+            if user_scripts:
+                system_paths.append(str(Path(user_scripts) / self._yt_dlp_path.name))
+        except Exception:
+            pass
+        if not self._is_windows:
+            system_paths.append(str(Path.home() / ".local" / "bin" / "yt-dlp"))
         candidates = {
             "venv": [str(self._yt_venv_yt_dlp)],
             "local": [str(self._yt_dlp_path)],
-            "system": [shutil.which("yt-dlp"), str(Path.home() / ".local" / "bin" / "yt-dlp")],
+            "system": system_paths,
         }
         order = ["venv", "system", "local"]
         preferred = self._preferred_yt_dlp_source
@@ -1645,21 +1853,25 @@ class Plugin:
             order.insert(0, preferred)
         for source in order:
             for path in candidates[source]:
-                if path and path not in excluded and Path(path).exists() and os.access(path, os.X_OK):
+                if path and path not in excluded and self._is_executable_path(path):
                     return {"command": [path], "env": None, "source": source, "path": path}
         return None
 
     def _resolve_deno_path(self) -> Path | None:
+        executable_name = self._deno_path.name
         candidates: list[Path] = [self._deno_path]
-        system_deno = shutil.which("deno")
-        if system_deno:
-            candidates.append(Path(system_deno))
+        for name in (executable_name, "deno", "deno.exe"):
+            system_deno = shutil.which(name)
+            if system_deno:
+                candidates.append(Path(system_deno))
         candidates.extend(
             [
+                Path.home() / ".deno" / "bin" / "deno.exe",
                 Path.home() / ".deno" / "bin" / "deno",
-                Path("/home/deck/.deno/bin/deno"),
             ]
         )
+        if not self._is_windows:
+            candidates.append(Path("/home/deck/.deno/bin/deno"))
 
         seen: set[str] = set()
         for candidate in candidates:
@@ -1667,7 +1879,7 @@ class Plugin:
             if candidate_text in seen:
                 continue
             seen.add(candidate_text)
-            if candidate.exists() and os.access(candidate, os.X_OK):
+            if self._is_executable_path(candidate):
                 return candidate
         return None
 
@@ -1754,15 +1966,16 @@ class Plugin:
         run_env.pop("PYTHONPATH", None)
         if env:
             run_env.update(env)
-        result = await asyncio.to_thread(
-            subprocess.run,
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-            env=run_env,
-        )
+        run_options: dict[str, Any] = {
+            "capture_output": True,
+            "text": True,
+            "check": False,
+            "timeout": timeout,
+            "env": run_env,
+        }
+        if self._is_windows and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            run_options["creationflags"] = subprocess.CREATE_NO_WINDOW
+        result = await asyncio.to_thread(subprocess.run, command, **run_options)
         if result.returncode != 0:
             self._log_error(f"Command failed rc={result.returncode}: {command_text}")
             if result.stderr:
@@ -2002,7 +2215,8 @@ class Plugin:
             temp_dir = Path(temp_dir_name)
             archive_path = temp_dir / asset_name
             checksum_path = temp_dir / f"{asset_name}.sha256sum"
-            extracted_path = temp_dir / "deno"
+            executable_name = self._deno_path.name
+            extracted_path = temp_dir / executable_name
 
             await self._download_file(asset_url, archive_path, timeout=300)
             await self._download_file(checksum_url, checksum_path, timeout=60)
@@ -2027,7 +2241,8 @@ class Plugin:
                     (
                         member
                         for member in archive.infolist()
-                        if not member.is_dir() and Path(member.filename).name == "deno"
+                        if not member.is_dir()
+                        and Path(member.filename.replace("\\", "/")).name == executable_name
                     ),
                     None,
                 )
@@ -2136,12 +2351,15 @@ class Plugin:
         clear_target()
         raise RuntimeError(self._trim_message("; ".join(errors), 280))
 
+    def _yt_dlp_release_urls(self) -> tuple[str, ...]:
+        return YTDLP_RELEASE_URLS_WINDOWS if self._is_windows else YTDLP_RELEASE_URLS
+
     async def _download_yt_dlp_binary(self, target_path: Path) -> None:
         errors: list[str] = []
 
         curl_path = shutil.which("curl")
         wget_path = shutil.which("wget")
-        for url in YTDLP_RELEASE_URLS:
+        for url in self._yt_dlp_release_urls():
             if curl_path:
                 result = await self._run_command(
                     [
@@ -2265,8 +2483,27 @@ class Plugin:
             return cleaned
         return f"{cleaned[:limit - 3]}..."
 
+    def _find_python_executable(self) -> str | None:
+        if self._is_windows:
+            candidates = [
+                sys.executable,
+                shutil.which("python"),
+                shutil.which("py"),
+                shutil.which("python3"),
+            ]
+        else:
+            candidates = [
+                shutil.which("python3"),
+                shutil.which("python"),
+                sys.executable,
+            ]
+        for candidate in candidates:
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate
+        return None
+
     async def _try_install_yt_dlp_with_pip(self) -> str | None:
-        python3 = shutil.which("python3")
+        python3 = self._find_python_executable()
         if not python3:
             return "python3 not found"
         command = [
@@ -2288,7 +2525,7 @@ class Plugin:
         return self._command_error(result, "pip install failed")
 
     async def _install_yt_dlp_in_venv(self) -> str | None:
-        python3 = shutil.which("python3")
+        python3 = self._find_python_executable()
         if not python3:
             return "python3 not found"
 

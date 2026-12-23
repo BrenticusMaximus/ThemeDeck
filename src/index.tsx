@@ -112,8 +112,25 @@ type YouTubeResultAction = "preview" | "download";
 
 type DirectoryListing = {
   path: string;
+  parent?: string;
   dirs: string[];
   files: string[];
+};
+
+type LocalFileRoots = {
+  home: string;
+  separator?: string;
+  shortcuts: Array<{label: string; path: string}>;
+};
+
+type ErrorLogResponse = {
+  content: string;
+  path: string;
+  exists: boolean;
+  bytes: number;
+  lines: number;
+  generated_at: string;
+  exported_path?: string;
 };
 
 type YouTubeSearchResult = {
@@ -414,6 +431,15 @@ const logClientEvent = callable<
 const getSteamLibraryGames = callable<[], SteamLibraryGamesResponse>(
   "get_steam_library_games"
 );
+const getLocalFileRoots = callable<[], LocalFileRoots>(
+  "get_local_file_roots"
+);
+const getErrorLog = callable<[meta?: Record<string, unknown>], ErrorLogResponse>(
+  "get_error_log"
+);
+const exportErrorLog = callable<[meta?: Record<string, unknown>], ErrorLogResponse>(
+  "export_error_log"
+);
 
 const TRACKS_UPDATED_EVENT = "themedeck:tracks-updated";
 const AUDIO_EXTENSIONS = ["mp3", "aac", "flac", "ogg", "wav", "m4a"];
@@ -570,6 +596,34 @@ function logClient(
     // no-op
   });
 }
+
+const copyTextToClipboard = async (text: string): Promise<boolean> => {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_ignored) {
+    // Fall through to the legacy copy path.
+  }
+  try {
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "true");
+    helper.style.position = "fixed";
+    helper.style.top = "0";
+    helper.style.left = "-9999px";
+    helper.style.opacity = "0";
+    document.body.appendChild(helper);
+    helper.focus();
+    helper.select();
+    const copied = document.execCommand("copy");
+    document.body.removeChild(helper);
+    return copied;
+  } catch (_ignored) {
+    return false;
+  }
+};
 
 const readPreference = (key: string, fallback = true): boolean => {
   try {
@@ -3166,7 +3220,7 @@ const NowPlayingCard = ({gamePage = false}: {gamePage?: boolean}) => {
     }
     const sourceName =
       toHumanReadableTrackName(playingTrack.filename || "") ||
-      toHumanReadableTrackName(playingTrack.path.split("/").pop() || "");
+      toHumanReadableTrackName(getPathBasename(playingTrack.path));
     const gameName = appId === GLOBAL_AMBIENT_APP_ID ? "Global ambient music" : appId === STORE_TRACK_APP_ID ? "Store music" : appId ? getDisplayName(appId) : "Unknown game";
     const resolved = resolveNowPlayingText(sourceName, gameName);
     return {
@@ -3636,6 +3690,12 @@ const extractYouTubeIdsFromText = (value?: string | null): string[] => {
   return Array.from(ids);
 };
 
+const getPathBasename = (value: string): string => {
+  const trimmed = String(value || "").replace(/[\\/]+$/, "");
+  const match = trimmed.match(/[^\\/]+$/);
+  return match ? match[0] : trimmed;
+};
+
 const toHumanReadableTrackName = (value: string): string => {
   let text = String(value || "").trim();
   if (!text) {
@@ -3696,7 +3756,7 @@ const normalizeGlobalTrack = (
   return {
     additionalTracks: (raw.additional_tracks ?? []).map(item => normalizeGlobalTrack(item)).filter((item): item is GlobalTrack => !!item),
     path: raw.path,
-    filename: raw.filename || raw.path.split("/").pop() || "Global track",
+    filename: raw.filename || getPathBasename(raw.path) || "Global track",
     volume: typeof raw.volume === "number" ? clamp(raw.volume) : 1,
     startOffset:
       typeof raw.start_offset === "number"
@@ -3725,7 +3785,7 @@ const normalizeTracks = (raw: RawTrackMap | null | undefined, updateShelves = tr
       path: track.path,
       filename:
         track.filename ||
-        track.path?.split("/").pop() ||
+        getPathBasename(track.path) ||
         `Track ${appId}`,
       volume:
         typeof track.volume === "number" ? clamp(track.volume) : 1,
@@ -4039,21 +4099,41 @@ let hoveredGameAppId: number | null = null;
 let stopHoverPlaybackWatcher: (() => void) | null = null;
 
 const getRouterPath = (): string => {
+  const candidates: string[] = [];
+  const pushInstance = (instance: any) => {
+    if (!instance) return;
+    const historyPath = instance?.m_history?.location?.pathname;
+    if (typeof historyPath === "string" && historyPath) candidates.push(historyPath);
+    const browserPath = instance?.BrowserWindow?.location?.pathname;
+    if (typeof browserPath === "string" && browserPath) candidates.push(browserPath);
+    const locationPath = instance?.LocationPathName;
+    if (typeof locationPath === "string" && locationPath) candidates.push(locationPath);
+  };
+  try { pushInstance(window.SteamUIStore?.GetFocusedWindowInstance?.()); } catch { /* ignore */ }
+  try { pushInstance(Router.WindowStore?.GamepadUIMainWindowInstance); } catch { /* ignore */ }
+  try { pushInstance((window as any).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance); } catch { /* ignore */ }
+  try { pushInstance((window as any).SteamUIStore?.GetWindowForRunningAppNavigation?.()); } catch { /* ignore */ }
+  const libraryPath = getLibraryPath();
+  if (libraryPath) candidates.push(libraryPath);
   try {
-    const instance =
-      window.SteamUIStore?.GetFocusedWindowInstance?.() ??
-      Router.WindowStore?.GamepadUIMainWindowInstance;
-    // Big Picture's BrowserWindow reports "/index.html"; the router history has the real route.
-    return String((instance as any)?.m_history?.location?.pathname || getLibraryPath());
-  } catch {
-    return getLibraryPath();
+    const windowPath = window.location?.pathname;
+    if (typeof windowPath === "string" && windowPath) candidates.push(windowPath);
+  } catch { /* ignore */ }
+  // Big Picture's wrapper URL can be "/index.html"; prefer a concrete router route.
+  for (const candidate of candidates) {
+    if (!/^\/index\.html(?:[?#]|$)/i.test(candidate)) return candidate;
   }
+  return candidates[0] || "";
 };
 
 const isHoverPlaybackRoute = (): boolean => {
-  const path = getRouterPath();
+  // Windows Steam can expose /routes/library/home rather than /library/home.
+  const path = getRouterPath().replace(/^\/routes(?=\/)/, "");
+  // A concrete Home/Library route is authoritative. The broad store probe
+  // scans retained windows/links and can report a store while Library is active.
+  // Actual Store and ThemeDeck routes cannot match this allowlist.
   return /^\/(?:library|home)(?:\/|$)/.test(path) &&
-    !readAppIdFromRouteSignals() && !isStorePath() && !isThemeDeckRouteActive();
+    !readAppIdFromRouteSignals() && !isThemeDeckRouteActive();
 };
 
 const tileAppIdFromElement = (target: Element | null): number | null => {
@@ -4084,6 +4164,47 @@ const startHoverPlaybackWatcher = () => {
   let pointerTarget: Element | null = null;
   const documents = new Set<Document>();
   const lastFocused = new Map<Document, Element | null>();
+  let lastDiagnostic = "";
+  let lastDiagnosticAt = 0;
+  const describe = (element: Element | null) => element ? {
+    tag: element.tagName,
+    classes: String(element.getAttribute("class") || "").slice(0, 200),
+    appid: tileAppIdFromElement(element),
+  } : null;
+  const diagnose = (reason: string, id: number | null) => {
+    const snapshot = {
+      build: BUILD_ID,
+      path: getRouterPath(),
+      enabled: readHoverPlaySetting(),
+      routeAllowed: isHoverPlaybackRoute(),
+      storeSignal: isStorePath(),
+      themeDeckSignal: isThemeDeckRouteActive(),
+      reason,
+      candidate: id,
+      selected: hoveredGameAppId,
+      hasAssignedTrack: !!(id && latestTracksForAutoPlay[id]),
+      detailAppId: readAppIdFromRouteSignals(),
+      bridgeAppId: activeDetailBridgeCount > 0 ? activeDetailRouteAppId : null,
+      runningBlocked: shouldBlockRunningPlayback(),
+      launchAppId: launchActivityAppId,
+      playbackAppId: playbackState.appId,
+      desktopMode: desktopModeActive,
+      documents: Array.from(documents, doc => ({
+        path: doc.location?.pathname,
+        focused: describe(doc.querySelector(".gpfocus") ?? doc.activeElement),
+      })),
+      pointer: describe(pointerTarget),
+    };
+    const key = JSON.stringify(snapshot);
+    const now = Date.now();
+    // Bound diagnostics even during rapid pointer/controller navigation.
+    if ((key !== lastDiagnostic && now - lastDiagnosticAt >= 1000) ||
+        now - lastDiagnosticAt >= 15000) {
+      lastDiagnostic = key;
+      lastDiagnosticAt = now;
+      logClient("info", "hover_diagnostic", snapshot);
+    }
+  };
   const select = (id: number | null) => {
     if (id === candidate) return;
     candidate = id;
@@ -4091,6 +4212,11 @@ const startHoverPlaybackWatcher = () => {
     pending = window.setTimeout(() => {
       pending = null;
       hoveredGameAppId = candidate;
+      logClient("info", "hover_selection", {
+        appId: hoveredGameAppId,
+        path: getRouterPath(),
+        hasAssignedTrack: !!(hoveredGameAppId && latestTracksForAutoPlay[hoveredGameAppId]),
+      });
       scheduleAutoPlaybackFromContext();
     }, 180);
   };
@@ -4104,6 +4230,7 @@ const startHoverPlaybackWatcher = () => {
     if (!readHoverPlaySetting() || !isHoverPlaybackRoute()) {
       pointerTarget = null;
       select(null);
+      diagnose("setting_or_route_blocked", null);
       return;
     }
     for (const doc of documents) {
@@ -4113,13 +4240,31 @@ const startHoverPlaybackWatcher = () => {
       lastFocused.set(doc, focused);
       const id = tileAppIdFromElement(pointerTarget?.isConnected ? pointerTarget : null) ??
         tileAppIdFromElement(focused);
-      if (id) { select(id); return; }
+      if (id) { select(id); diagnose("tile_detected", id); return; }
     }
     select(null);
+    diagnose("no_tile_detected", null);
   };
   const attach = () => {
-    const mainDocument = Router.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
-    for (const doc of [document, mainDocument]) {
+    const nextDocuments = new Set<Document>();
+    try { if (typeof document !== "undefined") nextDocuments.add(document); } catch { /* ignore */ }
+    try {
+      const focusedDocument = window.SteamUIStore?.GetFocusedWindowInstance?.()?.BrowserWindow?.document;
+      if (focusedDocument) nextDocuments.add(focusedDocument);
+    } catch { /* ignore */ }
+    try {
+      const mainDocument = Router.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
+      if (mainDocument) nextDocuments.add(mainDocument);
+    } catch { /* ignore */ }
+    try {
+      const mainDocument = (window as any).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
+      if (mainDocument) nextDocuments.add(mainDocument);
+    } catch { /* ignore */ }
+    try {
+      const topDocument = window.top?.document;
+      if (topDocument) nextDocuments.add(topDocument);
+    } catch { /* ignore */ }
+    for (const doc of nextDocuments) {
       if (!doc || documents.has(doc)) continue;
       documents.add(doc);
       doc.addEventListener("pointerover", fromEvent, true);
@@ -5130,6 +5275,13 @@ const Content = () => {
   });
   const [ytDlpBusy, setYtDlpBusy] = useState(false);
   const [firefoxCookiesBusy, setFirefoxCookiesBusy] = useState(false);
+  const [errorLogBusy, setErrorLogBusy] = useState<"load" | "copy" | "save" | null>(
+    null
+  );
+  const [errorLogVisible, setErrorLogVisible] = useState(false);
+  const [errorLogContent, setErrorLogContent] = useState("");
+  const [errorLogStatus, setErrorLogStatus] = useState("");
+  const [errorLogSavedPath, setErrorLogSavedPath] = useState("");
   const [bulkAssign, setBulkAssign] = useState<BulkAssignStatus>({
     running: false,
     stopRequested: false,
@@ -5665,6 +5817,153 @@ const Content = () => {
     } finally {
       setYtDlpBusy(false);
       refreshYtDlpStatus();
+    }
+  };
+
+  const buildErrorLogMeta = useCallback((): Record<string, unknown> => {
+    try {
+      return {
+        build_id: BUILD_ID,
+        build_label: BUILD_LABEL,
+        user_agent:
+          typeof navigator !== "undefined" ? navigator.userAgent : "",
+        platform:
+          typeof navigator !== "undefined" ? navigator.platform : "",
+        language:
+          typeof navigator !== "undefined" ? navigator.language : "",
+        route: window.location?.pathname || "",
+        hover_play: readHoverPlaySetting(),
+        hover_show_now_playing: readHoverCardSetting(),
+        auto_play: readAutoPlaySetting(),
+        background_music: readBackgroundMusicSetting(),
+      };
+    } catch (_ignored) {
+      return {build_id: BUILD_ID, build_label: BUILD_LABEL};
+    }
+  }, []);
+
+  const loadErrorLog = useCallback(async (): Promise<ErrorLogResponse | null> => {
+    try {
+      const result = await getErrorLog(buildErrorLogMeta());
+      setErrorLogContent(result?.content || "");
+      setErrorLogStatus(
+        result?.exists
+          ? `Loaded ${result.lines} log lines (${result.bytes} bytes) from ${result.path}.`
+          : `No debug log file exists yet at ${result?.path || "the ThemeDeck log path"}.`
+      );
+      return result;
+    } catch (error) {
+      console.error("[ThemeDeck] load error log failed", error);
+      setErrorLogStatus(
+        `Could not load the error log: ${getErrorMessage(
+          error,
+          "Unknown error"
+        )}`
+      );
+      return null;
+    }
+  }, [buildErrorLogMeta]);
+
+  const handleToggleErrorLog = async () => {
+    if (errorLogBusy) return;
+    if (errorLogVisible) {
+      setErrorLogVisible(false);
+      return;
+    }
+    setErrorLogBusy("load");
+    try {
+      const result = await loadErrorLog();
+      if (result) {
+        setErrorLogVisible(true);
+      }
+    } finally {
+      setErrorLogBusy(null);
+    }
+  };
+
+  const handleCopyErrorLog = async () => {
+    if (errorLogBusy) return;
+    setErrorLogBusy("copy");
+    try {
+      const result = await getErrorLog(buildErrorLogMeta());
+      const content = result?.content || "";
+      setErrorLogContent(content);
+      setErrorLogSavedPath("");
+      const copied = content ? await copyTextToClipboard(content) : false;
+      if (!copied) {
+        setErrorLogVisible(true);
+        setErrorLogStatus(
+          "Clipboard copy failed. The full log is shown below; use Save full error log to file instead."
+        );
+        toaster.toast({
+          title: "ThemeDeck",
+          body: "Clipboard unavailable. The log is shown on screen; save it to a file instead.",
+        });
+        return;
+      }
+      setErrorLogStatus(
+        `Copied ${result?.lines ?? 0} log lines to the clipboard.`
+      );
+      toaster.toast({
+        title: "ThemeDeck",
+        body: "Full error log copied to clipboard.",
+      });
+    } catch (error) {
+      console.error("[ThemeDeck] copy error log failed", error);
+      setErrorLogStatus(
+        `Could not copy the error log: ${getErrorMessage(
+          error,
+          "Unknown error"
+        )}`
+      );
+      toaster.toast({
+        title: "ThemeDeck",
+        body: `Failed to copy error log: ${getErrorMessage(
+          error,
+          "Unknown error"
+        )}`,
+      });
+    } finally {
+      setErrorLogBusy(null);
+    }
+  };
+
+  const handleSaveErrorLog = async () => {
+    if (errorLogBusy) return;
+    setErrorLogBusy("save");
+    try {
+      const result = await exportErrorLog(buildErrorLogMeta());
+      const savedPath = result?.exported_path || "";
+      setErrorLogContent(result?.content || "");
+      setErrorLogSavedPath(savedPath);
+      setErrorLogStatus(
+        savedPath
+          ? `Saved full error log to ${savedPath}`
+          : "Error log saved, but no file path was returned."
+      );
+      toaster.toast({
+        title: "ThemeDeck",
+        body: savedPath
+          ? "Error log saved to file."
+          : "Error log saved.",
+      });
+    } catch (error) {
+      console.error("[ThemeDeck] save error log failed", error);
+      setErrorLogStatus(
+        `Could not save the error log: ${getErrorMessage(
+          error,
+          "Unknown error"
+        )}`
+      );
+      toaster.toast({
+        title: "ThemeDeck",
+        body: `Failed to save error log: ${getErrorMessage(
+          error,
+          "Unknown error"
+        )}`,
+      });
+    } finally {
+      setErrorLogBusy(null);
     }
   };
 
@@ -6309,6 +6608,122 @@ const Content = () => {
               To assign music tracks, go to a game's page, select the "gear" icon, then "Choose ThemeDeck music..."
             </div>
             <hr style={{ margin: "0.4rem 0" }} />
+          </div>
+        </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="Error log & diagnostics">
+        <PanelSectionRow>
+          <div
+            style={{
+              width: "100%",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.45rem",
+            }}
+          >
+            <div style={{ opacity: 0.85, fontSize: "0.86rem" }}>
+              If anything fails, copy or save the full error log and send it with
+              your report. It includes the ThemeDeck debug log, build details,
+              environment info, and YouTube support paths.
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.35rem",
+              }}
+            >
+              <button
+                className="DialogButton themedeck-fit themedeck-wrap"
+                onClick={handleCopyErrorLog}
+                disabled={errorLogBusy !== null}
+                style={{
+                  textAlign: "left",
+                  fontSize: "0.92rem",
+                  paddingRight: "0.65rem",
+                  paddingLeft: "0.65rem",
+                }}
+              >
+                {errorLogBusy === "copy"
+                  ? "Copying full error log..."
+                  : "Copy full error log"}
+              </button>
+              <button
+                className="DialogButton themedeck-fit themedeck-wrap"
+                onClick={handleSaveErrorLog}
+                disabled={errorLogBusy !== null}
+                style={{
+                  textAlign: "left",
+                  fontSize: "0.92rem",
+                  paddingRight: "0.65rem",
+                  paddingLeft: "0.65rem",
+                }}
+              >
+                {errorLogBusy === "save"
+                  ? "Saving full error log..."
+                  : "Save full error log to file"}
+              </button>
+              <button
+                className="DialogButton themedeck-fit themedeck-wrap"
+                onClick={handleToggleErrorLog}
+                disabled={errorLogBusy !== null}
+                style={{
+                  textAlign: "left",
+                  fontSize: "0.92rem",
+                  paddingRight: "0.65rem",
+                  paddingLeft: "0.65rem",
+                }}
+              >
+                {errorLogBusy === "load"
+                  ? "Loading error log..."
+                  : errorLogVisible
+                    ? "Hide full error log"
+                    : "Show full error log"}
+              </button>
+            </div>
+            {errorLogStatus ? (
+              <div
+                style={{
+                  fontSize: "0.82rem",
+                  opacity: 0.88,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {errorLogStatus}
+              </div>
+            ) : null}
+            {errorLogSavedPath ? (
+              <div
+                style={{
+                  fontSize: "0.78rem",
+                  fontFamily: "monospace",
+                  opacity: 0.85,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                Saved file: {errorLogSavedPath}
+              </div>
+            ) : null}
+            {errorLogVisible ? (
+              <pre
+                style={{
+                  width: "100%",
+                  maxHeight: "18rem",
+                  margin: 0,
+                  overflow: "auto",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word",
+                  background: "rgba(0, 0, 0, 0.28)",
+                  borderRadius: "0.4rem",
+                  padding: "0.55rem",
+                  fontSize: "0.72rem",
+                  lineHeight: 1.35,
+                  userSelect: "text",
+                }}
+              >
+                {errorLogContent || "No log content loaded."}
+              </pre>
+            ) : null}
           </div>
         </PanelSectionRow>
       </PanelSection>
@@ -7156,12 +7571,16 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
   const [showYouTubeSetup, setShowYouTubeSetup] = useState(false);
   const [track, setTrack] = useState<GameTrack | null>(null);
   const [loading, setLoading] = useState(true);
-  const [currentDir, setCurrentDir] = useState("/home/deck");
+  const [currentDir, setCurrentDir] = useState("");
   const [browser, setBrowser] = useState<DirectoryListing>({
-    path: "/home/deck",
+    path: "",
+    parent: "",
     dirs: [],
     files: [],
   });
+  const [directoryShortcuts, setDirectoryShortcuts] = useState<
+    Array<{label: string; path: string}>
+  >([]);
   const [browserLoading, setBrowserLoading] = useState(true);
   const [ytDlpStatus, setYtDlpStatus] = useState<YtDlpStatus>({
     installed: false,
@@ -7317,7 +7736,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       if (!appId) return;
       setBrowserLoading(true);
       try {
-        const listing = await listDirectory(nextDir || currentDir);
+        const listing = await listDirectory(nextDir);
         setBrowser(listing);
         setCurrentDir(listing.path);
       } catch (error) {
@@ -7326,12 +7745,29 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
         setBrowserLoading(false);
       }
     },
-    [appId, currentDir]
+    [appId]
   );
 
   useEffect(() => {
-    refreshDirectory("/home/deck");
-  }, []);
+    let cancelled = false;
+    const initBrowser = async () => {
+      let roots: LocalFileRoots | null = null;
+      try {
+        roots = await getLocalFileRoots();
+      } catch (error) {
+        console.error("[ThemeDeck] local file roots failed", error);
+      }
+      if (cancelled) return;
+      if (Array.isArray(roots?.shortcuts) && roots.shortcuts.length) {
+        setDirectoryShortcuts(roots.shortcuts);
+      }
+      await refreshDirectory(roots?.home || undefined);
+    };
+    void initBrowser();
+    return () => {
+      cancelled = true;
+    };
+  }, [appId, refreshDirectory]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -7358,7 +7794,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
   const saveFromPath = async (fullPath: string) => {
     if (!appId) return;
     try {
-      const filename = fullPath.split("/").pop() || "track";
+      const filename = getPathBasename(fullPath) || "track";
       if (scope === "global") await assignGlobalTrack(fullPath, filename);
       else if (scope === "store") await assignStoreTrack(fullPath, filename);
       else await assignTrack(appId, fullPath, filename);
@@ -7398,8 +7834,25 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     }
     setYoutubeLoading(true);
     setYoutubeError("");
+    const searchStartedAt = Date.now();
+    logClient("info", "youtube_search_started", {
+      appId,
+      query,
+      build: BUILD_ID,
+      installed: ytDlpStatus.installed,
+      ready: ytDlpStatus.ready,
+      denoInstalled: ytDlpStatus.deno_installed,
+    });
     try {
       const response = await searchYouTube(query, 20);
+      logClient("info", "youtube_search_results", {
+        appId,
+        count: response?.results?.length ?? 0,
+        displayedCount: (response?.results ?? []).filter(
+          result => !result.duration || result.duration <= 15 * 60
+        ).length,
+        elapsedMs: Date.now() - searchStartedAt,
+      });
       setYoutubeResults(
         (response?.results ?? []).filter(
           (result) => !result.duration || result.duration <= 15 * 60
@@ -7408,6 +7861,9 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     } catch (error) {
       console.error("[ThemeDeck] youtube search failed", error);
       const message = getErrorMessage(error, "Unknown search error");
+      logClient("error", "youtube_search_failed", {
+        appId, error: message, elapsedMs: Date.now() - searchStartedAt,
+      });
       setYoutubeError(message);
       toaster.toast({
         title: "ThemeDeck",
@@ -7515,12 +7971,22 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     }
   };
 
-  const joinPath = (base: string, child: string) =>
-    base === "/" ? `/${child}` : `${base.replace(/\/$/, "")}/${child}`;
+  const joinPath = (base: string, child: string) => {
+    if (!base) return child;
+    const separator = base.includes("\\") ? "\\" : "/";
+    if (base === "/") return `/${child}`;
+    if (/^[A-Za-z]:[\\/]?$/.test(base)) {
+      return `${base.replace(/[\\/]*$/, separator)}${child}`;
+    }
+    return `${base.replace(/[\\/]+$/, "")}${separator}${child}`;
+  };
 
   const goUp = () => {
-    if (currentDir === "/") return;
-    const parent = currentDir.replace(/\/[^/]+$/, "") || "/";
+    const parent =
+      typeof browser.parent === "string"
+        ? browser.parent
+        : currentDir.replace(/[\\/][^\\/]+$/, "");
+    if (!parent || parent === currentDir) return;
     refreshDirectory(parent);
   };
 
@@ -7717,14 +8183,6 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       action
     );
   };
-  const directoryShortcuts = [
-    { label: "Home", path: "/home/deck" },
-    { label: "Music", path: "/home/deck/Music" },
-    { label: "Downloads", path: "/home/deck/Downloads" },
-    { label: "SD card", path: "/run/media/mmcblk0p1" },
-    { label: "Root", path: "/" },
-  ];
-
   if (!appId) {
     return (
       <ScrollPanel>
