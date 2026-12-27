@@ -1,0 +1,21 @@
+# ThemeDeck handoff — 2026-12-27
+
+Read `AGENTS.md` for project conventions, remote access, and release instructions.
+
+## Released and verified
+
+- [v4.2.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.1) is the latest stable release. `main` and tag `v4.2.1` were pushed at `2032e13`. Install asset and local repo-root archive: `ThemeDeck-v4.2.1.zip`. Previous v4.2.0 added assigned-song ZIP backups.
+- [Issue #47](https://github.com/BrenticusMaximus/ThemeDeck/issues/47) was closed as completed with on-device verification. Library Start was missing the action even though ThemeDeck’s wrapped class was present: the instance renderer was rebound and became read-only. Steam’s `additionalActions` slot worked but put the action too high. The shipped fix in `src/index.tsx` uses `BuildManageSubmenu` for placement and keeps the older-client fallback.
+- On the owner’s Deck, verified **Choose ThemeDeck music...** directly below **Manage** and above **Properties...** in Home Start, Library Start, and game-page gear menus. During testing the Library action opened the correct game’s music settings. Deck Shelves could still insert its own actions before Properties.
+- Release build and ZIP integrity passed. All JS tests and all Python scripts except the preexisting `tests/assignment-dates.py` failure passed. That script expected `plugin._tracks['2']['assigned_at'] == 200`.
+
+## Device and working state
+
+- Ask the owner for the Deck’s current LAN address. SSH password authentication worked. The test used an SSH control connection for repeated SSH/SCP commands and a loopback tunnel on local port 18047 for CEF.
+- The installed manifest reported **4.1.0** before testing. Only the updated menu function was deployed in the installed `dist/index.js`, preserving the rest of that build. The full v4.2.1 release ZIP was published, not installed on the Deck. Original frontend backup for this test: `/var/tmp/themedeck-pre-47.js` on Deck. Older backups: `/home/deck/homebrew/ThemeDeck-backup-4.0.1-hover` and installed `dist/index.js.pre-hoverfix`.
+- `README.md` contains release history and install links. `AGENTS.md` and `PROGRESS.md` are maintained on `main` starting after release commit `2032e13`.
+
+## Outstanding
+
+- No remaining work requested for #47. If testing a full install or upgrade later, use the release ZIP and verify the installed manifest separately from frontend behavior.
+- Investigate the assignment-date test independently. A previous handoff also noted missing hover detection in Deck Shelves `ds-card` rows; this was not retested in the #47 session. Do not confuse shelf-row hover detection with the verified context-menu integration.
