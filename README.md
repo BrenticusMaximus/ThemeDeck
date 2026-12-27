@@ -10,7 +10,7 @@ ThemeDeck lets you add and manage custom music across your Steam library and key
 
 ## Install Package
 
-**Latest stable release: [ThemeDeck v4.2.0](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.0)** — [Download ThemeDeck-v4.2.0.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.2.0/ThemeDeck-v4.2.0.zip).
+**Latest stable release: [ThemeDeck v4.2.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.1)** — [Download ThemeDeck-v4.2.1.zip](https://github.com/BrenticusMaximus/ThemeDeck/releases/download/v4.2.1/ThemeDeck-v4.2.1.zip).
 
 This release adds **ZIP backups of all assigned songs**: local music, YouTube downloads, playlists, and global/store music, with a readable game/song list and preserved assignment settings. Open **Song storage → Manage songs, backups, and preview cache → Back up all assigned songs**. Backups are saved to **`~/Music/ThemeDeck-backups`**. Includes the previous Windows hover music and YouTube support fixes. Existing music, assignments, and settings are preserved.
 
@@ -75,6 +75,10 @@ Existing single-song assignments and settings are preserved when upgrading. Inst
 - Back up all assigned songs and playlists to a ZIP, including a readable game/song list and assignment settings.
 
 ## Release Updates
+
+## December 27, 2026 Update (v4.2.1)
+
+Restored **Choose ThemeDeck music...** to the Library Start menu. On Home, in the Library, and on game pages, the item appears directly below **Manage** and above **Properties...**. Fixes [#47](https://github.com/BrenticusMaximus/ThemeDeck/issues/47).
 
 ## December 23, 2026 Update (v4.2.0)
 

@@ -3065,6 +3065,17 @@ const patchAppMenuCreation = () => {
           Wrapped = class extends Original {
             constructor(...args: any[]) {
               super(...args);
+              if (Original.toString().includes(".additionalActions")) {
+                // Return siblings at the Manage position, before Properties.
+                afterPatch(this, "BuildManageSubmenu", (_args: any[], manage: any) => {
+                  const appId = extractAppId(this.props?.overview?.appid);
+                  if (!active || !appId) return manage;
+                  const siblings = [manage];
+                  insertThemeDeckMenu(siblings, appId);
+                  return siblings;
+                });
+                return;
+              }
               // Resolve Steam's lazily bound render before patching the instance.
               afterPatch(this, "render", (_args: any[], result: any) => {
                 if (active) patchMenuItems(result, extractAppId(this.props?.overview?.appid));
