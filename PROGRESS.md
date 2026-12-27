@@ -13,7 +13,7 @@ Read `AGENTS.md` for project conventions, remote access, and release instruction
 
 - Ask the owner for the Deck’s current LAN address. SSH password authentication worked. The test used an SSH control connection for repeated SSH/SCP commands and a loopback tunnel on local port 18047 for CEF.
 - The installed manifest reported **4.1.0** before testing. Only the updated menu function was deployed in the installed `dist/index.js`, preserving the rest of that build. The full v4.2.1 release ZIP was published, not installed on the Deck. Original frontend backup for this test: `/var/tmp/themedeck-pre-47.js` on Deck. Older backups: `/home/deck/homebrew/ThemeDeck-backup-4.0.1-hover` and installed `dist/index.js.pre-hoverfix`.
-- `README.md` contains release history and install links. `AGENTS.md` and `PROGRESS.md` are maintained on `main` starting after release commit `2032e13`.
+- `README.md` is a detailed user guide organized by task, with the original screenshot, installation and upgrade steps, settings, storage, backups, and troubleshooting. It links to GitHub Releases for downloads and dated updates. `AGENTS.md` and `PROGRESS.md` are maintained on `main` starting after release commit `2032e13`.
 
 ## Outstanding
 
