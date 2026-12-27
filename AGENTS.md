@@ -20,6 +20,6 @@ Read this file and `PROGRESS.md` at the start of each session. At the end, updat
 
 1. Bump `package.json`, run `npm run stamp` (updates `src/build-info.ts`), then `npm run build`.
 2. Run each test script separately: `for f in tests/*.mjs; do node "$f" || exit 1; done`; likewise run each `tests/*.py` with `python3`. Record failures explicitly.
-3. Keep `README.md` a version-independent feature list. Update it when capabilities change; put dated updates, installation notes, and release assets on GitHub Releases.
+3. Update the stable download link and dated Release Updates in `README.md`.
 4. Run `node scripts/sync-release.mjs`. ZIP `ThemeDeck/` from inside `release/`, excluding `.DS_Store`, and validate with `unzip -tq`.
 5. When publishing is authorized, commit, tag `vX`, push branch and tag, and attach `ThemeDeck-vX.zip` to the GitHub release. Document fixes, testing, and installation. Mark stable releases Latest; use prerelease for betas.
