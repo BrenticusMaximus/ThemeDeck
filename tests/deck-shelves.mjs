@@ -13,7 +13,8 @@ try {
   const registry = map => descriptor => { map.set(descriptor.id, descriptor); return () => map.delete(descriptor.id); };
   const api = { version: 4, registerShelfSource: registry(sources), registerFilterType: registry(filters), registerSortOption: registry(sorts), getShelves: () => [{ id: 'regular' }], getSmartShelves: () => [{ id: 'smart' }], refreshShelf: id => refreshed.push(id) };
   let tracks = { '10': { path: 'a', assigned_at: 100 }, '20': { path: 'b', assigned_at: 200 }, '30': { path: 'c' }, '__global__': { path: 'g' }, '__store__': { path: 's' } };
-  const host = { register(integration) { integration.onMount(api); return integration.onUnmount; } };
+  // Deck Shelves 3.4.x global shape: ignores apiRange and mounts API 4.
+  const host = { version: 4, api, register(integration) { integration.onMount(api); return integration.onUnmount; } };
   const fetchTracks = async () => tracks;
   const fetchLibrary = async () => ({ games: [10,20,30,40,40].map(appid => ({ appid })) });
   // ThemeDeck loads first, then DS appears.
