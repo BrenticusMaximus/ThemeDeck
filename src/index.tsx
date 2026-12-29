@@ -57,6 +57,10 @@ import { startDeckShelvesIntegration, updateShelfAssignments } from "./deck-shel
 import { spectrumHeights, smoothHeights } from "./visualizer";
 import { BUILD_ID, BUILD_LABEL } from "./build-info";
 import { getErrorMessage } from "./error-message";
+import {
+  observeExternalMedia,
+  type MediaInterruptionMode,
+} from "./media-interruption";
 import { SongStorage, DeleteAssignedSong } from "./song-storage";
 
 type BackendTrack = {
@@ -459,6 +463,9 @@ const AMBIENT_INTERRUPTION_MODE_STORAGE_KEY =
   "themedeck:ambientInterruptionMode";
 const AMBIENT_INTERRUPTION_MODE_EVENT =
   "themedeck:ambient-interruption-mode-changed";
+const MEDIA_INTERRUPTION_MODE_STORAGE_KEY = "themedeck:mediaInterruptionMode";
+const MEDIA_INTERRUPTION_MODE_EVENT =
+  "themedeck:media-interruption-mode-changed";
 const LAUNCH_STOP_MODE_STORAGE_KEY = "themedeck:launchStopMode";
 const LAUNCH_STOP_MODE_EVENT = "themedeck:launch-stop-mode-changed";
 const BACKGROUND_MUSIC_STORAGE_KEY = "themedeck:allowBackgroundMusic";
@@ -578,6 +585,15 @@ let globalAmbientResumeSnapshot: {
   mode: AmbientInterruptionMode;
 } | null = null;
 let ambientInterruptionModeRuntime: AmbientInterruptionMode = "stop";
+let mediaInterruptionModeRuntime: MediaInterruptionMode = "off";
+let externalMediaAudible = false;
+let externalMediaInterruption: {
+  mode: "pause" | "mute";
+  appId: number;
+  path: string;
+  seconds: number;
+} | null = null;
+let stopExternalMediaObserver: (() => void) | null = null;
 let masterVolumeRuntime = 1;
 let stopPlaybackFadeInterval: number | null = null;
 let stopPlaybackToken = 0;
@@ -732,6 +748,48 @@ const parseAmbientInterruptionMode = (
   }
   return "stop";
 };
+
+const parseMediaInterruptionMode = (
+  value: unknown
+): MediaInterruptionMode => {
+  if (value === "mute" || value === "pause") {
+    return value;
+  }
+  return "off";
+};
+
+const readMediaInterruptionModeSetting = (): MediaInterruptionMode => {
+  try {
+    const raw = window.localStorage?.getItem(MEDIA_INTERRUPTION_MODE_STORAGE_KEY);
+    const parsed = parseMediaInterruptionMode(raw);
+    mediaInterruptionModeRuntime = parsed;
+    return parsed;
+  } catch (error) {
+    console.error("[ThemeDeck] unable to read media interruption mode", error);
+    return mediaInterruptionModeRuntime;
+  }
+};
+
+const persistMediaInterruptionModeSetting = (value: MediaInterruptionMode) => {
+  const normalized = parseMediaInterruptionMode(value);
+  mediaInterruptionModeRuntime = normalized;
+  try {
+    window.localStorage?.setItem(
+      MEDIA_INTERRUPTION_MODE_STORAGE_KEY,
+      normalized
+    );
+  } catch (error) {
+    console.error("[ThemeDeck] unable to store media interruption mode", error);
+  }
+  window.dispatchEvent(
+    new CustomEvent<MediaInterruptionMode>(MEDIA_INTERRUPTION_MODE_EVENT, {
+      detail: normalized,
+    })
+  );
+};
+
+const getMediaInterruptionModeRuntime = (): MediaInterruptionMode =>
+  mediaInterruptionModeRuntime;
 
 const parseLaunchStopMode = (value: unknown): LaunchStopMode => {
   if (value === "game_started" || value === "launch_start") {
@@ -1001,6 +1059,11 @@ const ensureAudio = () => {
   }
   if (!sharedAudio.isConnected) {
     document.body?.appendChild(sharedAudio);
+  }
+  try {
+    sharedAudio.setAttribute("data-themedeck-audio", "shared");
+  } catch (_ignored) {
+    // no-op
   }
   sharedAudio.muted = false;
   return sharedAudio;
@@ -1355,6 +1418,7 @@ const seekAudioToOffset = async (
 
 const stopPlayback = (fade: boolean, reason = "unspecified") => {
   const token = ++stopPlaybackToken;
+  releaseExternalMediaInterruptionForEnding();
   if (stopPlaybackFadeInterval) {
     window.clearInterval(stopPlaybackFadeInterval);
     stopPlaybackFadeInterval = null;
@@ -1471,6 +1535,284 @@ const selectedPlaylistTrack = (track: GameTrack): GameTrack => {
   const selected = list.find(item => item.path === playlistSelections.get(track.appId));
   return selected ? {...selected, resumeTime: track.resumeTime} : list[0] ? {...list[0], resumeTime: track.resumeTime} : track;
 };
+const isAmbientOrStoreScope = (appId: number | null | undefined): boolean =>
+  appId === GLOBAL_AMBIENT_APP_ID || appId === STORE_TRACK_APP_ID;
+const isThemeDeckOwnMedia = (media: unknown): boolean => {
+  if (!media) {
+    return false;
+  }
+  if (media === sharedAudio) {
+    return true;
+  }
+  try {
+    if (media === (window as any).__themedeckSharedAudio) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const element = media as { getAttribute?: (name: string) => string | null };
+    if (typeof element.getAttribute === "function" &&
+        element.getAttribute("data-themedeck-audio") !== null) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+};
+const collectSteamMediaDocuments = (): Document[] => {
+  const documents: Document[] = [];
+  try {
+    if (typeof document !== "undefined") documents.push(document);
+  } catch {
+    // ignore
+  }
+  try {
+    const focused = window.SteamUIStore?.GetFocusedWindowInstance?.()?.BrowserWindow?.document;
+    if (focused) documents.push(focused);
+  } catch {
+    // ignore
+  }
+  try {
+    const main = Router.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
+    if (main) documents.push(main);
+  } catch {
+    // ignore
+  }
+  try {
+    const main = (window as any).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document;
+    if (main) documents.push(main);
+  } catch {
+    // ignore
+  }
+  try {
+    const top = window.top?.document;
+    if (top) documents.push(top);
+  } catch {
+    // ignore cross-origin access
+  }
+  return documents;
+};
+const clearExternalMediaInterruptionState = () => {
+  externalMediaInterruption = null;
+};
+const releaseExternalMediaInterruptionForEnding = () => {
+  const state = externalMediaInterruption;
+  if (state?.mode === "mute" && sharedAudio) {
+    sharedAudio.muted = false;
+  }
+  externalMediaInterruption = null;
+};
+const isInterruptedTrackStillCurrent = (
+  state: NonNullable<typeof externalMediaInterruption>
+): boolean => {
+  if (playbackState.status !== "playing" || playbackState.appId !== state.appId) {
+    return false;
+  }
+  if (userPausedScope === state.appId) {
+    return false;
+  }
+  const currentPath = currentPlayingTrack?.path ?? playbackState.path;
+  if (currentPath !== state.path) {
+    return false;
+  }
+  const scope = playlistForScope(state.appId);
+  if (!scope.some((item) => item.path === state.path)) {
+    return false;
+  }
+  const selectedPath =
+    playlistSelections.get(state.appId) ?? scope[0]?.path ?? state.path;
+  return selectedPath === state.path;
+};
+const handleExternalMediaPlayPromise = (
+  result: unknown,
+  state: { appId: number; path: string },
+  reason: string
+) => {
+  if (result && typeof (result as Promise<void>).catch === "function") {
+    (result as Promise<void>).catch((error) => {
+      logClient("warning", "media_interruption_resume_failed", {
+        appId: state.appId,
+        path: state.path,
+        reason,
+        error: toErrorMessage(error),
+      });
+    });
+  }
+};
+const restoreExternalMediaInterruption = (reason: string) => {
+  const state = externalMediaInterruption;
+  if (!state) {
+    return;
+  }
+  clearExternalMediaInterruptionState();
+  const audio = sharedAudio;
+  if (!audio) {
+    return;
+  }
+  if (state.mode === "mute") {
+    audio.muted = false;
+    if (
+      !isInterruptedTrackStillCurrent(state) ||
+      audio.ended ||
+      audio.paused
+    ) {
+      return;
+    }
+    logClient("info", "media_interruption_restored", {
+      appId: state.appId,
+      path: state.path,
+      mode: state.mode,
+      reason,
+    });
+    return;
+  }
+  if (!isInterruptedTrackStillCurrent(state) || audio.ended) {
+    return;
+  }
+  try {
+    if (Number.isFinite(state.seconds) && audio.currentTime !== state.seconds) {
+      audio.currentTime = state.seconds;
+    }
+  } catch (_ignored) {
+    // no-op
+  }
+  const result = audio.play();
+  handleExternalMediaPlayPromise(result, state, reason);
+  notifyPlayback({...playbackState, paused: false});
+  logClient("info", "media_interruption_restored", {
+    appId: state.appId,
+    path: state.path,
+    mode: state.mode,
+    reason,
+    seconds: state.seconds,
+  });
+};
+const applyExternalMediaInterruption = (mode: MediaInterruptionMode) => {
+  if (mode === "off" || externalMediaInterruption) {
+    return;
+  }
+  const appId = playbackState.appId;
+  if (appId !== GLOBAL_AMBIENT_APP_ID && appId !== STORE_TRACK_APP_ID) {
+    return;
+  }
+  if (
+    playbackState.status !== "playing" ||
+    playbackState.paused ||
+    userPausedScope === appId
+  ) {
+    return;
+  }
+  const audio = sharedAudio;
+  if (!audio || audio.paused || audio.ended) {
+    return;
+  }
+  const path = currentPlayingTrack?.path ?? playbackState.path;
+  if (!path) {
+    return;
+  }
+  if (mode === "mute") {
+    externalMediaInterruption = { mode, appId, path, seconds: 0 };
+    audio.muted = true;
+  } else {
+    let seconds = 0;
+    try {
+      if (Number.isFinite(audio.currentTime)) {
+        seconds = Math.max(0, audio.currentTime);
+      }
+    } catch (_ignored) {
+      // no-op
+    }
+    externalMediaInterruption = { mode, appId, path, seconds };
+    audio.pause();
+    notifyPlayback({...playbackState, paused: true});
+  }
+  logClient("info", "media_interruption_started", {
+    appId,
+    path,
+    mode,
+  });
+};
+const handleExternalMediaAudibleChange = (audible: boolean) => {
+  externalMediaAudible = audible;
+  const mode = getMediaInterruptionModeRuntime();
+  if (audible) {
+    applyExternalMediaInterruption(mode);
+  } else {
+    restoreExternalMediaInterruption("media_ended");
+  }
+  scheduleAutoPlaybackFromContext();
+};
+const startExternalMediaObservation = () => {
+  if (stopExternalMediaObserver) {
+    return;
+  }
+  stopExternalMediaObserver = observeExternalMedia({
+    getRootDocuments: collectSteamMediaDocuments,
+    isOwnMedia: isThemeDeckOwnMedia,
+    onChange: handleExternalMediaAudibleChange,
+    pollIntervalMs: 400,
+    onError: (phase, error) => {
+      logClient("warning", "media_interruption_probe_failed", {
+        phase,
+        error: toErrorMessage(error),
+      });
+    },
+  });
+};
+const stopExternalMediaObservation = () => {
+  stopExternalMediaObserver?.();
+  stopExternalMediaObserver = null;
+  externalMediaAudible = false;
+};
+const handleMediaInterruptionModeChanged = () => {
+  const mode = readMediaInterruptionModeSetting();
+  const active = externalMediaInterruption;
+  if (mode === "off") {
+    stopExternalMediaObservation();
+    restoreExternalMediaInterruption("mode_disabled");
+  } else {
+    startExternalMediaObservation();
+    if (active && active.mode !== mode) {
+      if (active.mode === "mute" && mode === "pause") {
+        clearExternalMediaInterruptionState();
+        if (sharedAudio) sharedAudio.muted = false;
+        if (externalMediaAudible) applyExternalMediaInterruption("pause");
+      } else if (active.mode === "pause" && mode === "mute") {
+        clearExternalMediaInterruptionState();
+        const audio = sharedAudio;
+        if (
+          audio &&
+          isInterruptedTrackStillCurrent(active) &&
+          !audio.ended
+        ) {
+          audio.muted = true;
+          externalMediaInterruption = { ...active, mode: "mute" };
+          try {
+            if (Number.isFinite(active.seconds) &&
+                audio.currentTime !== active.seconds) {
+              audio.currentTime = active.seconds;
+            }
+          } catch (_ignored) {
+            // no-op
+          }
+          const result = audio.play();
+          handleExternalMediaPlayPromise(result, active, "mode_changed");
+          notifyPlayback({...playbackState, paused: false});
+        } else if (audio) {
+          audio.muted = false;
+        }
+      }
+    } else if (externalMediaAudible) {
+      applyExternalMediaInterruption(mode);
+    } else {
+      restoreExternalMediaInterruption("mode_changed");
+    }
+  }
+  scheduleAutoPlaybackFromContext();
+};
 const movePlaylist = async (direction: number, automatic = false) => {
   if (playlistTransition || playbackState.appId === null) return;
   const appId = playbackState.appId;
@@ -1497,6 +1839,7 @@ const toggleCardPlayback = async () => {
     notifyPlayback({...playbackState, paused: true});
   } else {
     try {
+      releaseExternalMediaInterruptionForEnding();
       userPausedScope = null;
       if (audio.ended) audio.currentTime = 0;
       await audio.play();
@@ -1509,6 +1852,9 @@ const toggleCardPlayback = async () => {
 };
 const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
   track = selectedPlaylistTrack(track);
+  if (isAmbientOrStoreScope(track.appId) && externalMediaAudible) {
+    return;
+  }
   userPausedScope = null;
   if (reason === "auto" && failedAutoPlaybackPaths.has(track.path)) return;
   if (reason === "manual") failedAutoPlaybackPaths.delete(track.path);
@@ -1534,6 +1880,9 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
   }
   const invocationId = ++playInvocationCounter;
   playInFlightSignature = signature;
+  if (!isAmbientOrStoreScope(track.appId)) {
+    releaseExternalMediaInterruptionForEnding();
+  }
   const audio = ensureAudio();
 
   try {
@@ -4550,6 +4899,9 @@ const applyAutoPlaybackFromContext = () => {
   ) {
     return;
   }
+  if (isAmbientOrStoreScope(nextTrack.appId) && externalMediaAudible) {
+    return;
+  }
   playTrack(nextTrack, "auto");
 };
 
@@ -4792,6 +5144,10 @@ const startAutoPlaybackCoordinator = () => {
   }
   autoPlaybackStarted = true;
   ambientInterruptionModeRuntime = readAmbientInterruptionModeSetting();
+  mediaInterruptionModeRuntime = readMediaInterruptionModeSetting();
+  if (mediaInterruptionModeRuntime !== "off") {
+    startExternalMediaObservation();
+  }
   launchStopModeRuntime = readLaunchStopModeSetting();
   masterVolumeRuntime = readMasterVolumeSetting() / 100;
   startHoverPlaybackWatcher();
@@ -4821,6 +5177,10 @@ const startAutoPlaybackCoordinator = () => {
     AMBIENT_INTERRUPTION_MODE_EVENT,
     scheduleAutoPlaybackFromContext
   );
+  window.addEventListener(
+    MEDIA_INTERRUPTION_MODE_EVENT,
+    handleMediaInterruptionModeChanged
+  );
   window.addEventListener(LAUNCH_STOP_MODE_EVENT, handleLaunchStopModeChanged);
   window.addEventListener(BACKGROUND_MUSIC_EVENT, handleBackgroundMusicChanged);
   window.addEventListener(MASTER_VOLUME_EVENT, handleMasterVolumeChanged);
@@ -4839,6 +5199,8 @@ const stopAutoPlaybackCoordinator = () => {
   autoPlaybackStarted = false;
   stopHoverPlaybackWatcher?.();
   stopHoverPlaybackWatcher = null;
+  stopExternalMediaObservation();
+  releaseExternalMediaInterruptionForEnding();
   stopSystemLifecycleWatcher();
   stopRunningGameWatcher();
   stopMainMenuWatcher();
@@ -4861,6 +5223,10 @@ const stopAutoPlaybackCoordinator = () => {
   window.removeEventListener(
     AMBIENT_INTERRUPTION_MODE_EVENT,
     scheduleAutoPlaybackFromContext
+  );
+  window.removeEventListener(
+    MEDIA_INTERRUPTION_MODE_EVENT,
+    handleMediaInterruptionModeChanged
   );
   window.removeEventListener(
     LAUNCH_STOP_MODE_EVENT,
@@ -5147,6 +5513,39 @@ const useAmbientInterruptionModeSetting = (): [
   return [mode, update];
 };
 
+const useMediaInterruptionModeSetting = (): [
+  MediaInterruptionMode,
+  (value: MediaInterruptionMode) => void
+] => {
+  const [mode, setMode] = useState<MediaInterruptionMode>(
+    readMediaInterruptionModeSetting()
+  );
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<MediaInterruptionMode>).detail;
+      setMode(parseMediaInterruptionMode(detail));
+    };
+    window.addEventListener(
+      MEDIA_INTERRUPTION_MODE_EVENT,
+      handler as EventListener
+    );
+    return () =>
+      window.removeEventListener(
+        MEDIA_INTERRUPTION_MODE_EVENT,
+        handler as EventListener
+      );
+  }, []);
+
+  const update = useCallback((value: MediaInterruptionMode) => {
+    const normalized = parseMediaInterruptionMode(value);
+    setMode(normalized);
+    persistMediaInterruptionModeSetting(normalized);
+  }, []);
+
+  return [mode, update];
+};
+
 const useLaunchStopModeSetting = (): [
   LaunchStopMode,
   (value: LaunchStopMode) => void
@@ -5277,6 +5676,8 @@ const Content = () => {
     useAmbientDisableStoreSetting();
   const [ambientInterruptionMode, setAmbientInterruptionMode] =
     useAmbientInterruptionModeSetting();
+  const [mediaInterruptionMode, setMediaInterruptionMode] =
+    useMediaInterruptionModeSetting();
   const [launchStopMode, setLaunchStopMode] = useLaunchStopModeSetting();
   const [backgroundMusic, setBackgroundMusic] = useBackgroundMusicSetting();
   const [nowPlayingCardSettings, updateNowPlayingCardSettings] =
@@ -7047,6 +7448,79 @@ const Content = () => {
             </div>
           </PanelSectionRow>
           <PanelSectionRow>
+            <div style={{ width: "100%" }}>
+              <div style={{ fontWeight: 600 }}>
+                Pause or mute music for other media
+              </div>
+              <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
+                Off by default. When enabled, global/ambient and Store music
+                pause or mute while audible video or audio plays in the Steam
+                UI or Store. ThemeDeck's own audio and paused, muted, silent,
+                or ended media are ignored. Music resumes at its saved position
+                unless it was stopped, changed, or you paused it yourself.
+                Cross-origin Store content that Steam blocks from inspection
+                may not be detected.
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.35rem",
+                  marginTop: "0.45rem",
+                }}
+                role="radiogroup"
+                aria-label="Other media interruption behavior"
+              >
+                {(
+                  [
+                    {
+                      value: "off",
+                      label: "Off (default)",
+                    },
+                    {
+                      value: "pause",
+                      label: "Pause music",
+                    },
+                    {
+                      value: "mute",
+                      label: "Mute music",
+                    },
+                  ] as Array<{ value: MediaInterruptionMode; label: string }>
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    className="DialogButton themedeck-fit themedeck-wrap"
+                    onClick={() => setMediaInterruptionMode(option.value)}
+                    role="radio"
+                    aria-checked={mediaInterruptionMode === option.value}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      justifyContent: "flex-start",
+                      width: "100%",
+                      boxSizing: "border-box",
+                      whiteSpace: "normal",
+                      textAlign: "left",
+                      fontSize: "0.92rem",
+                      paddingRight: "0.65rem",
+                      paddingLeft: "0.65rem",
+                      border:
+                        mediaInterruptionMode === option.value
+                          ? "1px solid rgba(120, 180, 255, 0.85)"
+                          : undefined,
+                    }}
+                  >
+                    <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
+                      {mediaInterruptionMode === option.value ? "(x)" : "( )"}
+                    </span>
+                    <span>{option.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </PanelSectionRow>
+          <PanelSectionRow>
             <button
               className="DialogButton themedeck-fit themedeck-wrap"
               onClick={() => Navigation.Navigate("/themedeck/global")}
@@ -7928,6 +8402,11 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       if (!preview) {
         preview = new Audio();
         preview.preload = "none";
+        try {
+          preview.setAttribute("data-themedeck-audio", "preview");
+        } catch (_ignored) {
+          // no-op
+        }
         previewAudioRef.current = preview;
       }
       preview.onended = () => {

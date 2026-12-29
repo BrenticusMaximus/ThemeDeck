@@ -19,3 +19,13 @@ Read `AGENTS.md` for project conventions, remote access, and release instruction
 
 - No remaining work requested for #47. If testing a full install or upgrade later, use the release ZIP and verify the installed manifest separately from frontend behavior.
 - Investigate the assignment-date test independently. A previous handoff also noted missing hover detection in Deck Shelves `ds-card` rows; this was not retested in the #47 session. Do not confuse shelf-row hover detection with the verified context-menu integration.
+
+## 2026-12-29 — external media interruption (issues #12/#48)
+
+- Added opt-in `Pause or mute music for other media` (`themedeck:mediaInterruptionMode`: `off` default, `pause`, or `mute`). It interrupts only global/ambient and Store tracks when audible `audio`/`video` plays in Steam documents ThemeDeck can access.
+- New `src/media-interruption.ts` observes accessible same-origin documents (including same-origin iframes), media events, mutation observers, and a bounded 400 ms fallback poll. Ignores ThemeDeck’s own shared/preview audio and paused, ended, muted, or zero-volume media. Cross-origin document access failures are skipped.
+- Pause mode preserves `currentTime` and restores the same unchanged track; stopped, changed/removed playlist selections, current-track changes, and user-paused tracks are not restarted. Mute mode unmutes without forcing playback after a user pause.
+- Added `tests/media-interruption.mjs` and `tests/media-interruption-integration.mjs`; updated `README.md` with scope and cross-origin limitations.
+- Verification in this worktree: `./node_modules/.bin/tsc --noEmit --skipLibCheck` passed (plain `--noEmit` hits preexisting missing `react-router` type in `@decky/api`); `npm run build` passed; all `tests/*.mjs` passed; all `tests/*.py` passed except preexisting `tests/assignment-dates.py` (`assigned_at == 200`).
+- No device/live verification performed. Cross-origin Store webview/iframe content may be unreadable and is explicitly documented as a limitation.
+- Current status: branch `feat/ambient-media-interruption` is unmerged. Initial feature commit `59ffcca`; a follow-up repair fixes stale mute ownership on explicit card resume and early-return paths in `playTrack`/`applyAutoPlaybackFromContext`. Regression tests added for mute interruption → user pause → user resume and `playTrack` early returns.
