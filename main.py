@@ -58,10 +58,14 @@ def clamp_seconds(value: float, minimum: float = 0.0, maximum: float = 30.0) -> 
 
 
 LOOP_POINT_PRECISION = 0.25
+MAX_LOOP_POINT_SECONDS = 24 * 60 * 60
 
 
 def quantize_loop_point(value: float) -> float:
-    return math.floor(value / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION
+    scaled = value / LOOP_POINT_PRECISION + 0.5
+    if not math.isfinite(scaled):
+        raise ValueError("Loop point is too large")
+    return math.floor(scaled) * LOOP_POINT_PRECISION
 
 
 def normalize_loop_points(
@@ -83,9 +87,15 @@ def normalize_loop_points(
         raise ValueError("Loop points must be finite")
     if start < 0 or end < 0:
         raise ValueError("Loop points must be nonnegative")
+    if start > MAX_LOOP_POINT_SECONDS or end > MAX_LOOP_POINT_SECONDS:
+        raise ValueError("Loop points exceed the maximum supported duration")
     start = quantize_loop_point(start)
     end = quantize_loop_point(end)
-    if end <= 0 or start >= end:
+    if not math.isfinite(start) or not math.isfinite(end):
+        raise ValueError("Loop points must remain finite after rounding")
+    if start < 0 or end <= 0 or start > MAX_LOOP_POINT_SECONDS or end > MAX_LOOP_POINT_SECONDS:
+        raise ValueError("Loop points are outside the supported range")
+    if start >= end:
         raise ValueError("Loop start must be less than loop end")
     return start, end
 

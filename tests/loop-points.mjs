@@ -7,6 +7,7 @@ const source = fs.readFileSync(new URL('../src/index.tsx', import.meta.url), 'ut
 const tree = ts.createSourceFile('index.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set([
   'LOOP_POINT_PRECISION',
+  'MAX_LOOP_POINT_SECONDS',
   'LOOP_POINT_TICK_MS',
   'normalizeLoopPoints',
   'finiteAudioDuration',
@@ -132,8 +133,12 @@ const track = (overrides = {}) => ({
 // Validation and .25 s precision.
 assert.deepEqual({ ...h.normalizeLoopPoints(1.125, 2.375) }, { loopStart: 1.25, loopEnd: 2.5 });
 assert.deepEqual({ ...h.normalizeLoopPoints(0, 3) }, { loopStart: 0, loopEnd: 3 });
+assert.deepEqual({ ...h.normalizeLoopPoints(0.1, 0.2) }, { loopStart: 0, loopEnd: 0.25 });
+assert.deepEqual({ ...h.normalizeLoopPoints(86399.75, 86400) }, { loopStart: 86399.75, loopEnd: 86400 });
 for (const [start, end] of [
-  [-0.25, 2], [0, -2], [2, 2], [3, 2], [0.1, 0.1],
+  [-0.25, 2], [0, -2], [-1e308, 2], [2, 2], [3, 2], [0.1, 0.1],
+  [0.2, 0.3], [1.0, 1.1], [1e308, 1e307], [0, 1e308],
+  [0, 86400.25], [86400, 86401],
   [NaN, 2], [0, Infinity], [0, -Infinity], [undefined, 2], [1, null], ['1', 2],
 ]) {
   assert.equal(h.normalizeLoopPoints(start, end), null, `Invalid points ${start}..${end}`);

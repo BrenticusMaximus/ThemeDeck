@@ -32,6 +32,13 @@ class LoopPointValidationTest(unittest.TestCase):
         self.assertEqual(main.normalize_loop_points(0, 3), (0.0, 3.0))
         self.assertEqual(main.normalize_loop_points(1.125, 2.375), (1.25, 2.5))
         self.assertEqual(main.normalize_loop_points("0.25", "1.75"), (0.25, 1.75))
+        self.assertEqual(main.normalize_loop_points(0.1, 0.2), (0.0, 0.25))
+        self.assertEqual(
+            main.normalize_loop_points(
+                main.MAX_LOOP_POINT_SECONDS - 0.25, main.MAX_LOOP_POINT_SECONDS
+            ),
+            (main.MAX_LOOP_POINT_SECONDS - 0.25, main.MAX_LOOP_POINT_SECONDS),
+        )
 
     def test_clear_values_return_none(self) -> None:
         self.assertIsNone(main.normalize_loop_points(None, None))
@@ -40,12 +47,19 @@ class LoopPointValidationTest(unittest.TestCase):
         for start, end in (
             (-0.25, 2),
             (0, -2),
+            (-1e308, 2),
             (2, 2),
             (3, 2),
             (0.1, 0.1),
+            (0.2, 0.3),
+            (1.0, 1.1),
             (float("nan"), 2),
             (0, float("inf")),
             (0, float("-inf")),
+            (1e308, 1e307),
+            (0, 1e308),
+            (0, main.MAX_LOOP_POINT_SECONDS + 0.25),
+            (main.MAX_LOOP_POINT_SECONDS, main.MAX_LOOP_POINT_SECONDS + 1),
             (None, 2),
             (1, None),
             ("bad", 2),
