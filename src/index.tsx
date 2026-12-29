@@ -7599,6 +7599,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
   const [ytDlpBusy, setYtDlpBusy] = useState(false);
   const [firefoxCookiesBusy, setFirefoxCookiesBusy] = useState(false);
   const [youtubeQuery, setYoutubeQuery] = useState("");
+  const [directMediaUrl, setDirectMediaUrl] = useState("");
   const [youtubeLoading, setYoutubeLoading] = useState(false);
   const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchResult[]>([]);
   const [youtubeError, setYoutubeError] = useState("");
@@ -7954,6 +7955,16 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       setPreviewLoadingVideoId(null);
       refreshYtDlpStatus(true);
     }
+  };
+
+  const handleDirectMediaDownload = async () => {
+    const url = directMediaUrl.trim();
+    if (!appId || !url) return;
+    await handleYouTubeDownload({
+      id: "direct-media-url",
+      title: url,
+      webpage_url: url,
+    });
   };
 
   const handleYouTubeDownload = async (result: YouTubeSearchResult) => {
@@ -8374,6 +8385,37 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
               >
                 {youtubeLoading ? "Searching..." : "Search YouTube"}
               </ControllerButton>
+            </div>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto",
+                width: "100%",
+                gap: "0.5rem",
+                alignItems: "center",
+              }}
+            >
+              <TextField
+                value={directMediaUrl}
+                onChange={(event) => setDirectMediaUrl(event.target.value)}
+                style={{ width: "100%", minWidth: 0 }}
+              />
+              <ControllerButton
+                onCancel={navigateBack}
+                onClick={() => handleDirectMediaDownload()}
+                disabled={!directMediaUrl.trim() || downloadingVideoId !== null || ytDlpBusy}
+                style={{ minWidth: 90 }}
+              >
+                {downloadingVideoId === "direct-media-url"
+                  ? "Downloading..."
+                  : "Download URL"}
+              </ControllerButton>
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.72, marginTop: 4 }}>
+              Paste a YouTube, Bandcamp, or other supported yt-dlp media page URL.
+              Local/private network URLs are rejected.
             </div>
           </PanelSectionRow>
           <PanelSectionRow>

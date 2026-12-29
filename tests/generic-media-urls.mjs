@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const frontend = readFileSync(new URL("../src/index.tsx", import.meta.url), "utf8");
+assert.match(frontend, /const \[directMediaUrl, setDirectMediaUrl\] = useState\(""\)/);
+assert.match(frontend, /handleDirectMediaDownload/);
+assert.match(frontend, /Download URL/);
+assert.match(frontend, /webpage_url: url/);
+const backend = readFileSync(new URL("../main.py", import.meta.url), "utf8");
+assert.match(backend, /def _normalize_download_url/);
+assert.match(backend, /def _media_format_selector/);
+assert.match(backend, /_normalize_download_url\(video_url\)/);
+console.log("Generic direct media URL UI and backend wiring checks passed");
