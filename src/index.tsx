@@ -555,7 +555,6 @@ const buildNonSteamSearchNames = (
   }
   return names;
 };
-};
 const GLOBAL_AMBIENT_APP_ID = -1;
 const STORE_TRACK_APP_ID = -2;
 const UI_MODE_GAMEPAD = 4;
