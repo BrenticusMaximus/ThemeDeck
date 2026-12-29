@@ -31,7 +31,11 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 
 - **Add, reorder, or remove songs.** Games, global ambient music, and Store music each support playlists with no fixed song limit. Use the arrows beside a song to change its position. Removing an assignment keeps its file.
 - **Choose how a playlist plays.** Songs advance in order. Enable **Loop playlist** to start again after the last song, or disable it to play through once. **Start skip** skips the first 0–30 seconds of each song in 0.25-second steps, useful for quiet intros. The legacy mpg123 backend fallback does not support start skip; browser playback and seek-capable backend players do.
-- **Balance volume.** Set volume per game, ambient playlist, or Store playlist. At 100%, **Master volume override** respects those individual levels; below 100%, it plays all ThemeDeck music at the selected master level.
+- **Balance volume.** Set **Volume** on each game, ambient playlist, or Store playlist, and use the separate **Game music level**, **Ambient music level**, and **Store music level** multipliers in **ThemeDeck volume** (each defaults to 100%, so existing assignments keep their levels). Choose a **Volume mode**:
+  - **Master override (legacy, default):** at master 100%, playlist volume is used; below 100%, master replaces playlist volume.
+  - **Multiply:** master × scope level × playlist volume.
+  - **Playlist priority:** a playlist volume below 100% replaces master; at 100%, master is used.
+  Scope level multiplies the result of the selected mode. All ThemeDeck volume levels are capped at 100%; boosting above 100% is not included pending a separate decision. A scope level of 0 always mutes that music. Playlist volume 0 mutes in Multiply and Playlist priority modes; in legacy mode, master below 100% still overrides playlist volume.
 
 ## Choose when music plays
 
@@ -78,7 +82,7 @@ Select **Back up all assigned songs** in Song storage. ThemeDeck saves a timesta
 
 ## Troubleshooting and support
 
-- **A game is silent:** open its chooser and preview an assigned song. Check playlist and master volume, then check the setting for where you expect playback: game-page autoplay, tile hover, and background-app playback are independent.
+- **A game is silent:** open its chooser and preview an assigned song. Check playlist volume, master and scope levels, and the selected volume mode, then check the setting for where you expect playback: game-page autoplay, tile hover, and background-app playback are independent.
 - **YouTube previews or downloads fail:** check YouTube support status in the chooser and run setup or update if a dependency is missing. For sign-in prompts, see the Firefox option above.
 - **Collect diagnostics:** open **Error log & diagnostics** to view, copy, or save the log with build, platform, YouTube support, and hover-selection details. Review it before sharing: it may contain usernames, paths, or search queries.
 - [Report an issue on GitHub](https://github.com/BrenticusMaximus/ThemeDeck/issues) · [Get help or suggest a feature on Discord](https://discord.gg/qVsuGK6wm8) · [Release notes and downloads](https://github.com/BrenticusMaximus/ThemeDeck/releases)
