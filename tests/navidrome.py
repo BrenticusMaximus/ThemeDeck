@@ -3,6 +3,8 @@ import asyncio
 import hashlib
 import importlib.util
 import inspect
+import io
+import re
 import json
 import logging
 import stat
@@ -10,9 +12,10 @@ import sys
 import tempfile
 import threading
 import types
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, quote_plus, urlsplit
 
 logging.getLogger('test').setLevel(logging.ERROR)
 sys.modules['decky'] = types.SimpleNamespace(logger=logging.getLogger('test'))
@@ -106,6 +109,34 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
+            if query_text == 'echo-secrets':
+                self.send_json({
+                    'subsonic-response': {
+                        'status': 'failed',
+                        'error': {
+                            'code': 70,
+                            'message': (
+                                f"invalid token {query.get('t', '')} "
+                                f"salt {query.get('s', '')}"
+                            ),
+                        },
+                    }
+                }, 500)
+                return
+            if query_text == 'echo-password':
+                self.send_json({
+                    'subsonic-response': {
+                        'status': 'failed',
+                        'error': {
+                            'code': 70,
+                            'message': (
+                                f"server saw password {server_state['password']} "
+                                f"token {query.get('t', '')} salt {query.get('s', '')}"
+                            ),
+                        },
+                    }
+                }, 500)
+                return
             songs = [
                 {
                     'id': 'song-1', 'title': 'Hero Theme', 'artist': 'Band One',
@@ -165,6 +196,30 @@ class Handler(BaseHTTPRequestHandler):
                 'error': {'code': 0, 'message': 'Generic error'},
             }
         })
+
+
+def assert_secret_absent(text, secret, label):
+    if len(secret) == 1:
+        pattern = r"(?<![A-Za-z0-9])" + re.escape(secret) + r"(?![A-Za-z0-9])"
+        assert not re.search(pattern, text), f"{label} leaked single-char secret"
+    else:
+        assert secret not in text, f"{label} leaked secret"
+
+
+def make_http_error(message):
+    body = json.dumps({
+        'subsonic-response': {
+            'status': 'failed',
+            'error': {'code': 70, 'message': message},
+        }
+    }).encode('utf-8')
+    return urllib.error.HTTPError(
+        'http://127.0.0.1/rest/test.view',
+        500,
+        'Server Error',
+        {},
+        io.BytesIO(body),
+    )
 
 
 async def expect_value_error(coro, label):
@@ -315,6 +370,110 @@ async def check():
                     raise AssertionError(f'Search should fail: {query}')
             await plugin.configure_navidrome(base_url, 'alice', password)
 
+            # Redaction regressions: short, whitespace, encoded, raw token/salt forms.
+            for short_password in ('a', 'ab', 'abc'):
+                short_config = {'password': short_password, 'username': 'alice', 'url': base_url}
+                cleaned = module.Plugin._sanitize_navidrome_message(
+                    f'server says {short_password}', short_config
+                )
+                assert_secret_absent(cleaned, short_password, f'short password {short_password}')
+                assert '[redacted]' in cleaned
+                error_message = module.Plugin._navidrome_safe_error(
+                    make_http_error(f'server bad password {short_password}'),
+                    short_config,
+                )
+                assert_secret_absent(
+                    error_message, short_password, f'HTTP short password {short_password}'
+                )
+            whitespace_passwords = ('ab  cd', 'line1\nline2')
+            for whitespace_password in whitespace_passwords:
+                ws_config = {'password': whitespace_password, 'username': 'alice', 'url': base_url}
+                parts = [part for part in whitespace_password.split() if part]
+                echoes = [
+                    f'server bad password {whitespace_password}',
+                    f'server bad password {" ".join(parts)}',
+                    f'server bad password {"  ".join(parts)}',
+                    f'server got {quote(whitespace_password, safe="")}',
+                    f'server got {quote_plus(whitespace_password)}',
+                ]
+                for echo in echoes:
+                    cleaned = module.Plugin._sanitize_navidrome_message(echo, ws_config)
+                    for part in parts:
+                        assert part not in cleaned, (
+                            f'whitespace password {whitespace_password!r} leaked via {echo!r}'
+                        )
+                error_message = module.Plugin._navidrome_safe_error(
+                    make_http_error(f'server bad password {whitespace_password}'),
+                    ws_config,
+                )
+                for part in parts:
+                    assert part not in error_message
+            base_config = {'password': 's3cret-pass', 'username': 'alice', 'url': base_url}
+            raw_secret_echoes = (
+                'invalid token deadbeef salt 1234',
+                'token deadbeef salt 1234',
+                '?t=deadbeef&s=1234',
+                't=deadbeef&s=1234',
+                '%3Ft%3Ddeadbeef%26s%3D1234',
+                'token: "deadbeef" salt: "1234"',
+                '{"t":"deadbeef","s":"1234"}',
+                'invalid token zzzz salt qqqq',
+            )
+            for echo in raw_secret_echoes:
+                cleaned = module.Plugin._sanitize_navidrome_message(echo, base_config)
+                for secret in ('deadbeef', '1234', 'zzzz', 'qqqq'):
+                    if secret in echo:
+                        assert secret not in cleaned, f'token/salt leaked via {echo!r}'
+                assert '[redacted]' in cleaned
+            error_message = module.Plugin._navidrome_safe_error(
+                make_http_error('invalid token deadbeef salt 1234'), base_config
+            )
+            assert 'deadbeef' not in error_message and '1234' not in error_message
+            static_error = module.Plugin._sanitize_navidrome_message(
+                'This Navidrome server does not support token authentication.', base_config
+            )
+            assert 'token authentication' in static_error, 'Static auth messaging must stay readable'
+
+            # Actual request token/salt and password echoes never reach callers or logs.
+            await plugin.configure_navidrome(base_url, 'alice', password)
+            try:
+                await plugin.search_navidrome('echo-secrets')
+            except RuntimeError as error:
+                request = server_state['search_requests'][-1]
+                assert request['query'] == 'echo-secrets'
+                assert request['t'] not in str(error)
+                assert request['s'] not in str(error)
+                assert '[redacted]' in str(error)
+            else:
+                raise AssertionError('echo-secrets search should fail')
+            debug_text = plugin._debug_log_file.read_text()
+            assert request['t'] not in debug_text
+            assert request['s'] not in debug_text
+            for special_password in ('a', 'ab', 'abc', 'ab  cd', 'line1\nline2'):
+                server_state['password'] = special_password
+                before_log = (
+                    plugin._debug_log_file.read_text()
+                    if plugin._debug_log_file.exists()
+                    else ''
+                )
+                await plugin.configure_navidrome(base_url, 'alice', special_password)
+                try:
+                    await plugin.search_navidrome('echo-password')
+                except RuntimeError as error:
+                    assert_secret_absent(
+                        str(error), special_password,
+                        f'integration password {special_password!r}',
+                    )
+                else:
+                    raise AssertionError('echo-password search should fail')
+                debug_text = plugin._debug_log_file.read_text()[len(before_log):]
+                assert_secret_absent(
+                    debug_text, special_password,
+                    f'debug log password {special_password!r}',
+                )
+            server_state['password'] = password
+            await plugin.configure_navidrome(base_url, 'alice', password)
+
             # Download, cache reuse, playlists/metadata, scopes, cleanup.
             existing = root / 'existing.mp3'
             existing.write_bytes(b'existing audio')
@@ -429,7 +588,7 @@ async def check():
             release = threading.Event()
             original_fetch = plugin._fetch_navidrome_song
 
-            def fake_fetch(config, song_id, target_dir, stem):
+            def fake_fetch(config, song_id, target_dir, stem, secrets_sink=None):
                 target_dir.mkdir(parents=True, exist_ok=True)
                 path = target_dir / f'{stem}.mp3'
                 path.write_bytes(b'lock-audio')
@@ -469,6 +628,38 @@ async def check():
             log_text = plugin._debug_log_file.read_text() if plugin._debug_log_file.exists() else ''
             assert password not in log_text
             assert 'token=' not in log_text.lower()
+
+            # Clearing settings during an in-flight request must not mark connected.
+            entered_clear = threading.Event()
+            release_clear = threading.Event()
+            original_request = plugin._navidrome_request_json
+
+            def slow_request(config, endpoint, params=None, timeout=20, secrets_sink=None):
+                entered_clear.set()
+                if not release_clear.wait(3):
+                    raise RuntimeError('test timeout')
+                return {'status': 'ok', 'version': '1.16.1', 'type': 'navidrome'}
+
+            plugin._navidrome_request_json = slow_request
+            try:
+                await plugin.configure_navidrome(base_url, 'alice', password)
+                task = asyncio.create_task(plugin.test_navidrome_connection())
+                assert await asyncio.to_thread(entered_clear.wait, 2)
+                await plugin.clear_navidrome_settings()
+                release_clear.set()
+                try:
+                    await task
+                except RuntimeError as error:
+                    assert 'settings changed' in str(error).lower()
+                else:
+                    raise AssertionError('Stale connection test should be rejected')
+                status_after_clear = await plugin.get_navidrome_status()
+                assert status_after_clear['configured'] is False
+                assert status_after_clear['connected'] is False
+            finally:
+                release_clear.set()
+                plugin._navidrome_request_json = original_request
+                await plugin.configure_navidrome(base_url, 'alice', password)
 
             # Invalid stored settings are ignored without logging secrets.
             settings_file.write_text(json.dumps({

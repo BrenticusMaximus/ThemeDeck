@@ -1540,9 +1540,13 @@ class Plugin:
         return self._navidrome_config
 
     @staticmethod
-    def _navidrome_auth_params(config: dict[str, Any]) -> dict[str, str]:
+    def _navidrome_auth_params(
+        config: dict[str, Any], secrets_sink: list[str] | None = None
+    ) -> dict[str, str]:
         salt = secrets.token_hex(8)
         token = hashlib.md5((config["password"] + salt).encode("utf-8")).hexdigest()
+        if secrets_sink is not None:
+            secrets_sink.extend([token, salt])
         return {
             "u": config["username"],
             "t": token,
@@ -1559,30 +1563,109 @@ class Plugin:
         )
 
     @staticmethod
+    def _redact_navidrome_secret(message: str, secret: str, placeholder: str) -> str:
+        if not secret:
+            return message
+        variants = {secret}
+        if len(secret) >= 2:
+            variants.update({secret.upper(), secret.lower()})
+        encoded = urllib.parse.quote(secret, safe="")
+        variants.update(
+            {
+                encoded,
+                urllib.parse.quote_plus(secret),
+                urllib.parse.quote(secret, safe="/"),
+                urllib.parse.quote(encoded, safe=""),
+                urllib.parse.quote_plus(encoded),
+            }
+        )
+        for variant in sorted((value for value in variants if value), key=len, reverse=True):
+            if len(variant) >= 2:
+                message = message.replace(variant, placeholder)
+            else:
+                pattern = (
+                    r"(?<![A-Za-z0-9])"
+                    + re.escape(variant)
+                    + r"(?![A-Za-z0-9])"
+                )
+                message = re.sub(pattern, placeholder, message)
+        if any(char.isspace() for char in secret):
+            parts = [part for part in secret.split() if part]
+            if len(parts) >= 2:
+                pattern = r"\s+".join(re.escape(part) for part in parts)
+                message = re.sub(pattern, placeholder, message)
+            elif len(parts) == 1:
+                part = parts[0]
+                if len(part) >= 2:
+                    message = message.replace(part, placeholder)
+                else:
+                    pattern = (
+                        r"(?<![A-Za-z0-9])"
+                        + re.escape(part)
+                        + r"(?![A-Za-z0-9])"
+                    )
+                    message = re.sub(pattern, placeholder, message)
+        return message
+
+    @staticmethod
     def _sanitize_navidrome_message(
-        text: Any, config: dict[str, Any] | None = None
+        text: Any,
+        config: dict[str, Any] | None = None,
+        secrets_list: list[str] | None = None,
     ) -> str:
-        message = " ".join(str(text or "").split())[:400]
+        placeholder = "\x00THEMEDECK_REDACTED\x00"
+        message = str(text or "")
+        secret_values: list[str] = []
         if config:
             password = str(config.get("password") or "")
-            if len(password) >= 4:
-                message = message.replace(password, "[redacted]")
+            if password:
+                secret_values.append(password)
+        if secrets_list:
+            secret_values.extend(str(item) for item in secrets_list if item)
+        for secret in sorted(set(secret_values), key=len, reverse=True):
+            message = Plugin._redact_navidrome_secret(message, secret, placeholder)
+
+        # Query strings, including percent-encoded forms.
         message = re.sub(
-            r"(?i)([?&](?:t|s|p|u|token|password|salt)=)[^&\s]*",
-            r"\1[redacted]",
+            r"(?i)((?:\?|&|%3[fF]|%26)(?:t|s|p|u|token|password|salt)(?:=|%3[dD]))(?:(?!%26)[^&\s])*",
+            lambda match: match.group(1) + placeholder,
             message,
         )
+        # Key/value and JSON-style fields.
         message = re.sub(
-            r"(?i)\b(token|password|salt)=[^&\s]*",
-            r"\1=[redacted]",
+            r"(?i)([\"']?(?:t|s|p|u|token|password|salt)[\"']?\s*(?:[:=]|is\b)\s*[\"']?)([^\"'&\s,;}\]]+)",
+            lambda match: match.group(1) + placeholder,
+            message,
+        )
+        # Unlabelled/raw token or salt echoes after the word token/salt.
+        stopwords = {
+            "auth", "authentication", "expired", "invalid", "is", "missing",
+            "not", "required", "support", "supported", "type", "unsupported", "was",
+        }
+
+        def redact_context(match: re.Match[str]) -> str:
+            label = match.group(1)
+            value = match.group(3)
+            if value.lower().rstrip(".,:;!?)]}") in stopwords:
+                return match.group(0)
+            return f"{label} {placeholder}"
+
+        message = re.sub(
+            r"(?i)\b(token|salt)\b\s*(?:(?:is|was)\b\s*|[:=]\s*)?([\"']?)([^\s\"',;&}\]]+)\2",
+            redact_context,
             message,
         )
         message = re.sub(r"(?i)(https?://)[^/\s@]+@", r"\1[redacted]@", message)
+        message = " ".join(message.split())
+        message = message.replace(placeholder, "[redacted]")
         return message[:300]
 
     @classmethod
     def _navidrome_safe_error(
-        cls, error: Exception, config: dict[str, Any] | None = None
+        cls,
+        error: Exception,
+        config: dict[str, Any] | None = None,
+        secrets_list: list[str] | None = None,
     ) -> str:
         if isinstance(error, urllib.error.HTTPError):
             detail = ""
@@ -1605,11 +1688,13 @@ class Plugin:
                 message = f"Navidrome server returned HTTP {error.code}"
             if code in (40, 41, 42, 44):
                 return cls._sanitize_navidrome_message(
-                    cls._navidrome_auth_error_message(code, detail), config
+                    cls._navidrome_auth_error_message(code, detail),
+                    config,
+                    secrets_list,
                 )
             if detail:
                 message = f"{message}: {detail}"
-            return cls._sanitize_navidrome_message(message, config)
+            return cls._sanitize_navidrome_message(message, config, secrets_list)
         if isinstance(error, urllib.error.URLError):
             reason = error.reason
             text = str(reason)
@@ -1622,12 +1707,12 @@ class Plugin:
                 message = text
             else:
                 message = f"Could not reach Navidrome server: {text}"
-            return cls._sanitize_navidrome_message(message, config)
+            return cls._sanitize_navidrome_message(message, config, secrets_list)
         if isinstance(error, (socket.timeout, TimeoutError)):
             return "Navidrome request timed out"
         if isinstance(error, ssl.SSLError):
             return "Navidrome TLS connection failed"
-        return cls._sanitize_navidrome_message(str(error), config)
+        return cls._sanitize_navidrome_message(str(error), config, secrets_list)
 
     @staticmethod
     def _navidrome_auth_error_message(code: Any, detail: str = "") -> str:
@@ -1649,10 +1734,11 @@ class Plugin:
         endpoint: str,
         params: dict[str, Any] | None = None,
         timeout: int = 20,
+        secrets_sink: list[str] | None = None,
     ) -> dict[str, Any]:
         if not re.fullmatch(r"[a-z0-9]+", endpoint or ""):
             raise RuntimeError("Invalid Navidrome API endpoint")
-        query = {**self._navidrome_auth_params(config)}
+        query = {**self._navidrome_auth_params(config, secrets_sink)}
         if params:
             query.update({str(key): str(value) for key, value in params.items()})
         url = (
@@ -1686,7 +1772,9 @@ class Plugin:
             return body
         error_info = body.get("error") if isinstance(body.get("error"), dict) else {}
         code = error_info.get("code")
-        detail = self._sanitize_navidrome_message(error_info.get("message") or "")
+        detail = self._sanitize_navidrome_message(
+            error_info.get("message") or "", config, secrets_sink
+        )
         if code in (40, 41, 42, 44) or code == 43:
             message = self._navidrome_auth_error_message(code, detail)
             if code == 43:
@@ -1707,21 +1795,33 @@ class Plugin:
         params: dict[str, Any] | None = None,
         timeout: int = 20,
     ) -> dict[str, Any]:
+        request_secrets: list[str] = []
         try:
             body = await asyncio.to_thread(
-                self._navidrome_request_json, config, endpoint, params, timeout
+                self._navidrome_request_json,
+                config,
+                endpoint,
+                params,
+                timeout,
+                request_secrets,
             )
-            self._navidrome_connected = True
+            if self._navidrome_config is config:
+                self._navidrome_connected = True
             return body
         except Exception as error:
-            self._navidrome_connected = False
-            message = self._navidrome_safe_error(error, config)
+            if self._navidrome_config is config:
+                self._navidrome_connected = False
+            message = self._navidrome_safe_error(error, config, request_secrets)
             self._log_warning(f"Navidrome {endpoint} failed: {message}")
             raise RuntimeError(message) from None
 
     async def test_navidrome_connection(self) -> dict[str, Any]:
         config = self._require_navidrome_config()
         body = await self._navidrome_call_json(config, "ping", {}, timeout=15)
+        if self._navidrome_config is not config:
+            raise RuntimeError(
+                "Navidrome settings changed during the connection test. Try again."
+            )
         status = self._navidrome_status(True)
         status["ok"] = True
         status["server_version"] = str(body.get("version") or "")[:64]
@@ -1889,11 +1989,12 @@ class Plugin:
         song_id: str,
         server_dir: Path,
         stem: str,
+        secrets_sink: list[str] | None = None,
     ) -> Path:
         if server_dir.exists() and server_dir.is_symlink():
             raise RuntimeError("Navidrome download directory is a symbolic link")
         server_dir.mkdir(parents=True, exist_ok=True)
-        query = {**self._navidrome_auth_params(config), "id": song_id}
+        query = {**self._navidrome_auth_params(config, secrets_sink), "id": song_id}
         url = (
             f"{config['url']}/rest/download.view?"
             f"{urllib.parse.urlencode(query)}"
@@ -1995,6 +2096,7 @@ class Plugin:
             cached = True
             self._log_info(f"navidrome download using cached file={resolved.name}")
         else:
+            request_secrets: list[str] = []
             try:
                 resolved = await asyncio.to_thread(
                     self._fetch_navidrome_song,
@@ -2002,12 +2104,18 @@ class Plugin:
                     clean_song_id,
                     server_dir,
                     stem,
+                    request_secrets,
                 )
             except Exception as error:
-                self._navidrome_connected = False
-                message = self._navidrome_safe_error(error, config)
+                if self._navidrome_config is config:
+                    self._navidrome_connected = False
+                message = self._navidrome_safe_error(error, config, request_secrets)
                 self._log_warning(f"Navidrome download failed: {message}")
                 raise RuntimeError(message) from None
+            if self._navidrome_config is not config:
+                raise RuntimeError(
+                    "Navidrome settings changed during download. Try again."
+                )
             self._navidrome_connected = True
             cached = False
             self._log_info(
