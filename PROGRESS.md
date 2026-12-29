@@ -1,6 +1,21 @@
-# ThemeDeck handoff — 2026-12-29 — PAUSED BY OWNER
+# ThemeDeck handoff — 2026-12-29 — RESUMED
 
-Read `AGENTS.md` and this file first. Owner explicitly requested a pause; do not resume implementation, deployment, or GitHub actions until asked. Active agents were told to stop. Preserve all worktrees and uncommitted work.
+Read `AGENTS.md` and this file first. Owner resumed work after the saved pause checkpoint; orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees and uncommitted work.
+
+## Resume checkpoint
+
+- Re-read both instruction/handoff files; worktree heads and main tracked tree match the pause checkpoint.
+- Rechecked all open issues and #15/#19/#21/#51 comments: still 14 open, no new reporter responses.
+- Independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9` resumed checks of shelves/volume/shortcuts/media; owns only its evidence file, no device.
+- Worker `ses_d3c2392caffe3FqZHhozPNueXK` resumed loop points in `themedeck-loop`; disjoint ownership, no device.
+- Lead completing the unfinished downloaded-music picker in `themedeck-folder`.
+- Picker completed locally at `0427ea4` on `feat/remember-music-folder`; no remaining uncommitted picker edits. Focused picker/folder tests, build, local skipLibCheck typecheck and diff check passed. Not pushed yet; independent/component interaction and live controller verification pending. Historical pause table below lists earlier heads.
+- Independent tester returned local PASS reports for shelves `79b531b`, volume `27901bc`, shortcuts `c48335a`; media `59ffcca` FAIL: pause/resume during mute interruption can clear interruption ownership while leaving audio muted. Media worker assigned one repair with failing regression. Tester did not update its evidence file, so report remains attributed, not a saved final approval; no live results. Loop worker remains active.
+- Pushed picker `0427ea4` to existing draft PR #55 and updated scope/title; all 8 branch JS scripts passed in lead run. Pushed shortcuts `c48335a`, created draft PR [#58](https://github.com/BrenticusMaximus/ThemeDeck/pull/58), preserving #32 attribution. No merges/closures/deployments.
+- Media repair committed locally `6346d37`: regression reproduced stale mute before fix; mute-safe release now occurs after early-return guards. Worker reports full branch checks pass except baseline failure; lead inspected repair diff and reran both media tests successfully. Independent tester rechecking exact repair plus picker. Still no media PR or device install.
+- Loop implementation currently uncommitted; new Python tests reported passing, JS found seek-failure native-loop fallback defect. One repair retry assigned; no success claimed yet.
+- SSH control socket remains absent at last local check. Owner reconnection required before any live work.
+- Asked owner to recreate SSH control connection/CEF forward. Device work remains gated until reconnected and installed hashes checked. Prior pause-time state below remains historical evidence.
 
 ## Mission and authorization
 

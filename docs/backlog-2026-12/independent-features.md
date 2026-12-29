@@ -29,3 +29,13 @@ Status: **INCOMPLETE** — verification paused by parent request. No PASS/FAIL i
 ## Defects observed so far
 
 - None confirmed. Potential follow-up question only (unverified): v5 `teardown` handler calls `clear()` (invoking registration offs) before the host remounts; harmless if host's post-unmount API is inert per contract, but not yet tested against host behavior.
+
+# Resume report received by lead
+
+Tester session `ses_d3c1b5002ffe8wTgA0TCkwP5t9` reported local checks after resume but failed to persist its final results itself. The following is attributed report evidence, not lead-observed command output:
+
+- Shelves `79b531b`, volume `27901bc`, shortcuts `c48335a`: reported local PASS following source review, branch JS/Python scripts, builds and skipLibCheck typechecks.
+- All branches retain known `assignment-dates.py:32` failure; plain typecheck retains missing `react-router` declaration.
+- Media `59ffcca`: FAIL. Extracted-function reproduction of mute interruption → user pause → resume produced `paused:false, muted:true, state:null, playCalls:1`. Resume clears interruption state without unmuting; early-return paths in `playTrack` may similarly discard mute ownership.
+- Media repair assigned once to original worker, with regression tests required. No live/device verification for any branch.
+- Remaining limitations: actual v5 host lifecycle, Steam controller/SliderField rendering, live shortcuts discovery, and cross-origin Store media visibility.
