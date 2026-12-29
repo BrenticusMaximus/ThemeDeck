@@ -121,7 +121,7 @@ function createHarness() {
 // windows, Store DOM links, and stale storeContextActive state.
 {
   const { state, api } = createHarness();
-  for (const route of ['/library/home', '/home', '/routes/library/home', '/themedeck/42']) {
+  for (const route of ['/library/home', '/home', '/routes/library/home', '/themedeck/42', '/themedeck/store', '/routes/themedeck/store']) {
     state.routerPath = route;
     state.retainedStoreWindowUrl = 'https://store.steampowered.com/app/123';
     state.domStore = true;

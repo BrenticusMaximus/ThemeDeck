@@ -4181,9 +4181,6 @@ const getStoreRouterRoute = (): "store" | "non-store" | "unknown" => {
   if (!path || /^\/index\.html(?:\/|$)/.test(path)) {
     return "unknown";
   }
-  if (isStoreRoute(path)) {
-    return "store";
-  }
   if (
     /^\/(?:library|home)(?:\/|$)/.test(path) ||
     path === "/themedeck" ||
@@ -4191,6 +4188,9 @@ const getStoreRouterRoute = (): "store" | "non-store" | "unknown" => {
     looksLikeThemeDeckSignal(path)
   ) {
     return "non-store";
+  }
+  if (isStoreRoute(path)) {
+    return "store";
   }
   return "unknown";
 };
