@@ -80,6 +80,8 @@ type BackendTrack = {
   volume?: number;
   start_offset?: number;
   loop?: boolean;
+  loop_start?: number;
+  loop_end?: number;
   youtube_id?: string;
 };
 
@@ -93,6 +95,8 @@ type GameTrack = {
   volume: number;
   startOffset: number;
   loop: boolean;
+  loopStart?: number;
+  loopEnd?: number;
   youtubeId?: string;
   resumeTime?: number;
 };
@@ -192,6 +196,8 @@ type GlobalTrack = {
   volume: number;
   startOffset: number;
   loop: boolean;
+  loopStart?: number;
+  loopEnd?: number;
 };
 type StoreTrack = GlobalTrack;
 type AmbientInterruptionMode = "stop" | "pause" | "mute";
@@ -406,6 +412,15 @@ const updateTrackStartOffset = callable<
 const updateTrackLoop = callable<[appId: number, loop: boolean], RawTrackMap>(
   "set_loop"
 );
+const updateLoopPoints = callable<
+  [
+    key: string,
+    path: string | null,
+    loopStart: number | null,
+    loopEnd: number | null
+  ],
+  RawTrackMap
+>("set_loop_points");
 const updateGlobalStartOffset = callable<[startOffset: number], BackendTrack>(
   "set_global_start_offset"
 );
@@ -1170,7 +1185,9 @@ const ensureAudio = () => {
         const audio = sharedAudio;
         if (!audio) return;
         if (eventName === "ended" && playbackState.status === "playing") {
-          void movePlaylist(1, true);
+          if (!handleLoopPointEnded()) {
+            void movePlaylist(1, true);
+          }
         }
         // Chromium can leave captureStream tracks live but silent after a loop,
         // seek or resumed playback. Rebind on media lifecycle events, not silence.
@@ -1409,7 +1426,7 @@ const decodePayloadToObjectUrl = (payload: AudioPayload): string => {
   return URL.createObjectURL(blob);
 };
 
-const resolveAudioUrl = async (track: GameTrack) => {
+const resolveAudioUrl = async (track: { path: string }) => {
   const cached = audioCache.get(track.path);
   if (cached) {
     return cached.objectUrl;
@@ -1556,6 +1573,7 @@ const seekAudioToOffset = async (
 const stopPlayback = (fade: boolean, reason = "unspecified") => {
   const token = ++stopPlaybackToken;
   releaseExternalMediaInterruptionForEnding();
+  stopLoopPointWatcher();
   if (stopPlaybackFadeInterval) {
     window.clearInterval(stopPlaybackFadeInterval);
     stopPlaybackFadeInterval = null;
@@ -1967,6 +1985,212 @@ const movePlaylist = async (direction: number, automatic = false) => {
   try { await playTrack(next, playbackState.reason); }
   finally { playlistTransition = false; }
 };
+
+type LoopPointWatcher = {
+  appId: number;
+  path: string;
+  loopStart: number;
+  loopEnd: number;
+  loop: boolean;
+};
+let loopPointWatcher: LoopPointWatcher | null = null;
+let loopPointWatcherInterval: number | null = null;
+
+const getActivePlaylistTrack = (): GameTrack | null => {
+  const appId = playbackState.appId;
+  if (appId === null) return null;
+  const path = currentPlayingTrack?.path;
+  const list = playlistForScope(appId);
+  return list.find((item) => item.path === path) ?? currentPlayingTrack ?? null;
+};
+
+const shouldUseNativeAudioLoop = (
+  appId: number,
+  track: GameTrack | null | undefined,
+  duration?: unknown
+): boolean => {
+  if (!track || track.loop === false) return false;
+  if (playlistForScope(appId).length > 1) return false;
+  const normalized = normalizeLoopPoints(track.loopStart, track.loopEnd);
+  if (!normalized) return true;
+  return (
+    resolveLoopPointWindow(normalized.loopStart, normalized.loopEnd, duration) ===
+    null
+  );
+};
+
+const stopLoopPointWatcher = () => {
+  if (loopPointWatcherInterval !== null) {
+    window.clearInterval(loopPointWatcherInterval);
+    loopPointWatcherInterval = null;
+  }
+  loopPointWatcher = null;
+};
+
+const applyLoopPointSeek = (audio: HTMLAudioElement, start: number): boolean => {
+  try {
+    audio.currentTime = start;
+    return true;
+  } catch (_ignored) {
+    return false;
+  }
+};
+
+const resumeAudioPlayback = (audio: HTMLAudioElement) => {
+  try {
+    void audio.play?.().catch?.(() => undefined);
+  } catch (_ignored) {
+    // no-op
+  }
+};
+
+const restoreNativeLoopForActiveTrack = () => {
+  const audio = sharedAudio;
+  const appId = playbackState.appId;
+  if (!audio || appId === null) return;
+  const active = getActivePlaylistTrack();
+  // Fall back to the pre-loop-point behavior when the interval cannot be used.
+  audio.loop =
+    !!active &&
+    active.loop !== false &&
+    playlistForScope(appId).length <= 1;
+};
+
+const loopPointTick = () => {
+  const audio = sharedAudio;
+  const watcher = loopPointWatcher;
+  if (!audio || !watcher) {
+    stopLoopPointWatcher();
+    return;
+  }
+  if (
+    playbackState.appId !== watcher.appId ||
+    playbackState.status !== "playing" ||
+    currentPlayingTrack?.path !== watcher.path
+  ) {
+    stopLoopPointWatcher();
+    return;
+  }
+  if (audio.paused) return;
+  const decision = getLoopPointDecision(
+    watcher.loopStart,
+    watcher.loopEnd,
+    watcher.loop,
+    audio.currentTime,
+    finiteAudioDuration(audio.duration),
+    !!audio.ended
+  );
+  if (decision.action === "seek") {
+    if (!applyLoopPointSeek(audio, decision.start)) {
+      stopLoopPointWatcher();
+      restoreNativeLoopForActiveTrack();
+      return;
+    }
+    if (audio.paused) {
+      resumeAudioPlayback(audio);
+    }
+  } else if (decision.action === "disable") {
+    stopLoopPointWatcher();
+    restoreNativeLoopForActiveTrack();
+  }
+};
+
+const handleLoopPointEnded = (): boolean => {
+  const audio = sharedAudio;
+  const watcher = loopPointWatcher;
+  if (!audio || !watcher) return false;
+  if (
+    playbackState.appId !== watcher.appId ||
+    playbackState.status !== "playing" ||
+    currentPlayingTrack?.path !== watcher.path
+  ) {
+    return false;
+  }
+  const decision = getLoopPointDecision(
+    watcher.loopStart,
+    watcher.loopEnd,
+    watcher.loop,
+    audio.currentTime,
+    finiteAudioDuration(audio.duration),
+    true
+  );
+  if (decision.action !== "seek") {
+    stopLoopPointWatcher();
+    restoreNativeLoopForActiveTrack();
+    return false;
+  }
+  if (!applyLoopPointSeek(audio, decision.start)) {
+    stopLoopPointWatcher();
+    restoreNativeLoopForActiveTrack();
+    return false;
+  }
+  resumeAudioPlayback(audio);
+  return true;
+};
+
+const startLoopPointWatcher = (
+  track: GameTrack,
+  explicitLoop?: boolean
+) => {
+  stopLoopPointWatcher();
+  const audio = sharedAudio;
+  if (!audio) return;
+  const loopEnabled = explicitLoop ?? track.loop !== false;
+  const normalized =
+    loopEnabled ? normalizeLoopPoints(track.loopStart, track.loopEnd) : null;
+  const loopWindow = normalized
+    ? resolveLoopPointWindow(
+        normalized.loopStart,
+        normalized.loopEnd,
+        finiteAudioDuration(audio.duration)
+      )
+    : null;
+  if (!loopWindow) {
+    audio.loop = shouldUseNativeAudioLoop(
+      track.appId,
+      { ...track, loop: loopEnabled },
+      audio.duration
+    );
+    return;
+  }
+  loopPointWatcher = {
+    appId: track.appId,
+    path: track.path,
+    loopStart: normalized!.loopStart,
+    loopEnd: normalized!.loopEnd,
+    loop: true,
+  };
+  audio.loop = false;
+  loopPointWatcherInterval = window.setInterval(
+    loopPointTick,
+    LOOP_POINT_TICK_MS
+  );
+  loopPointTick();
+};
+
+const applyLoopPointsToActiveTrack = (
+  appId: number,
+  path: string,
+  loopStart: number | null,
+  loopEnd: number | null
+) => {
+  const audio = sharedAudio;
+  if (
+    !audio ||
+    playbackState.appId !== appId ||
+    playbackState.status !== "playing" ||
+    currentPlayingTrack?.path !== path
+  ) {
+    return;
+  }
+  const normalized = normalizeLoopPoints(loopStart, loopEnd);
+  startLoopPointWatcher({
+    ...currentPlayingTrack,
+    loopStart: normalized?.loopStart,
+    loopEnd: normalized?.loopEnd,
+  });
+};
+
 const toggleCardPlayback = async () => {
   const audio = sharedAudio;
   if (!audio || playbackState.appId === null) return;
@@ -2030,6 +2254,13 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
         playbackState.reason === reason;
       if (sameTrack) {
         return;
+      }
+      stopLoopPointWatcher();
+      if (normalizeLoopPoints(track.loopStart, track.loopEnd)) {
+        logClient("warning", "backend_loop_points_unsupported", {
+          appId: track.appId,
+          path: track.path,
+        });
       }
       const configuredOffset = clamp(track.startOffset ?? 0, 0, 30);
       const offset =
@@ -2098,7 +2329,8 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
       }
     }
 
-    audio.loop = playlistForScope(track.appId).length <= 1 && track.loop !== false;
+    stopLoopPointWatcher();
+    audio.loop = shouldUseNativeAudioLoop(track.appId, track, audio.duration);
     audio.muted = false;
     audio.volume = getEffectiveTrackVolume(track.appId, track.volume);
     const configuredOffset = clamp(track.startOffset ?? 0, 0, 30);
@@ -2189,6 +2421,7 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
     currentPlayingTrack = track;
     playlistSelections.set(track.appId, track.path);
     notifyPlayback({ appId: track.appId, path: track.path, reason, status: "playing", paused: false });
+    startLoopPointWatcher(track);
   } catch (error) {
     if (invocationId !== playInvocationCounter) {
       return;
@@ -2267,7 +2500,13 @@ const applyLoopToActiveTrack = (appId: number, loop: boolean) => {
   if (playbackState.appId !== appId || playbackState.status !== "playing") {
     return;
   }
-  sharedAudio.loop = playlistForScope(appId).length <= 1 && loop;
+  const active = getActivePlaylistTrack() ?? currentPlayingTrack;
+  if (active) {
+    startLoopPointWatcher({ ...active, loop }, loop);
+  } else {
+    stopLoopPointWatcher();
+    sharedAudio.loop = playlistForScope(appId).length <= 1 && loop;
+  }
 };
 
 const getTrackVolumeForPlaybackState = (state: PlaybackState): number | undefined => {
@@ -3923,35 +4162,265 @@ const PlaylistPlaybackControls = () => {
   </div>;
 };
 
-const AssignedPlaylist = ({track, scope, refresh}: {track: GlobalTrack | null; scope: string; refresh: () => Promise<void>}) => {
+const PlaylistLoopPointsEditor = ({
+  item,
+  loopEnabled,
+  onSave,
+}: {
+  item: GameTrack;
+  loopEnabled: boolean;
+  onSave: (
+    path: string,
+    loopStart: number | null,
+    loopEnd: number | null
+  ) => Promise<void>;
+}) => {
+  const [open, setOpen] = useState(false);
+  const [duration, setDuration] = useState<number | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const normalized = normalizeLoopPoints(item.loopStart, item.loopEnd);
+
+  useEffect(() => {
+    if (!open || duration !== null) {
+      return;
+    }
+    let cancelled = false;
+    let timeoutId = 0;
+    const probe = new Audio();
+    probe.preload = "metadata";
+    setProbing(true);
+    timeoutId = window.setTimeout(() => {
+      if (!cancelled) {
+        setProbing(false);
+      }
+      probe.removeAttribute("src");
+    }, 15000);
+    probe.onloadedmetadata = () => {
+      const detected = finiteAudioDuration(probe.duration);
+      if (!cancelled) {
+        if (detected !== null) {
+          setDuration(detected);
+        }
+        setProbing(false);
+      }
+      window.clearTimeout(timeoutId);
+      probe.removeAttribute("src");
+    };
+    probe.onerror = () => {
+      if (!cancelled) {
+        setProbing(false);
+      }
+      window.clearTimeout(timeoutId);
+    };
+    void resolveAudioUrl(item)
+      .then((url) => {
+        if (!cancelled) {
+          probe.src = url;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProbing(false);
+        }
+        window.clearTimeout(timeoutId);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      probe.onloadedmetadata = null;
+      probe.onerror = null;
+      probe.removeAttribute("src");
+    };
+  }, [open, duration, item.path]);
+
+  const durationMax =
+    duration !== null ? Math.max(0.25, Math.floor(duration * 4) / 4) : null;
+  const maxSeconds =
+    durationMax ?? Math.max(30, Math.ceil((normalized?.loopEnd ?? 30) * 4) / 4);
+  const startValue =
+    normalized !== null
+      ? Math.min(normalized.loopStart, Math.max(0, maxSeconds - 0.25))
+      : 0;
+  const endValue =
+    normalized !== null
+      ? Math.min(
+          Math.max(normalized.loopEnd, startValue + 0.25),
+          maxSeconds
+        )
+      : Math.min(30, maxSeconds);
+
+  const savePoints = async (
+    loopStart: number | null,
+    loopEnd: number | null
+  ) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(item.path, loopStart, loopEnd);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ width: "100%", marginTop: 4 }}>
+      <ControllerButton
+        onCancel={() => {}}
+        onClick={() => setOpen((value) => !value)}
+        style={{ minHeight: 28, fontSize: 12, padding: "2px 8px" }}
+      >
+        {open
+          ? "Hide loop points"
+          : normalized
+            ? `Loop points: ${formatLoopPointSeconds(startValue)}–${formatLoopPointSeconds(endValue)}`
+            : "Loop points: off"}
+      </ControllerButton>
+      {open ? (
+        <div
+          className="themedeck-compact-settings"
+          style={{
+            marginTop: 6,
+            padding: 8,
+            borderRadius: 6,
+            background: "rgba(255,255,255,.04)",
+          }}
+        >
+          <ToggleField
+            checked={!!normalized}
+            label="Loop section"
+            description={
+              loopEnabled
+                ? "Play the intro once, then repeat only this section while Loop playlist is on."
+                : "Loop playlist is off, so this section plays once without repeating."
+            }
+            disabled={saving}
+            onChange={(value) => {
+              if (!value) {
+                void savePoints(null, null);
+                return;
+              }
+              const defaultEnd = durationMax ?? 30;
+              void savePoints(0, Math.max(0.25, Math.min(30, defaultEnd)));
+            }}
+          />
+          {normalized ? (
+            <>
+              <SliderField
+                className="themedeck-compact-slider"
+                value={startValue}
+                label="Loop start"
+                min={0}
+                max={Math.max(0, maxSeconds - 0.25)}
+                step={0.25}
+                valueSuffix="s"
+                showValue
+                disabled={saving}
+                onChange={(value) => {
+                  const nextStart = Math.max(
+                    0,
+                    Math.min(
+                      Math.floor(value * 4 + 0.5) / 4,
+                      Math.max(0, maxSeconds - 0.25)
+                    )
+                  );
+                  const nextEnd = Math.min(
+                    maxSeconds,
+                    Math.max(endValue, nextStart + 0.25)
+                  );
+                  if (nextStart < nextEnd) {
+                    void savePoints(nextStart, nextEnd);
+                  }
+                }}
+              />
+              <SliderField
+                className="themedeck-compact-slider"
+                value={endValue}
+                label="Loop end"
+                min={Math.min(maxSeconds, startValue + 0.25)}
+                max={maxSeconds}
+                step={0.25}
+                valueSuffix="s"
+                showValue
+                disabled={saving}
+                onChange={(value) => {
+                  const nextEnd = Math.max(
+                    startValue + 0.25,
+                    Math.min(
+                      maxSeconds,
+                      Math.floor(value * 4 + 0.5) / 4
+                    )
+                  );
+                  if (nextEnd > startValue) {
+                    void savePoints(startValue, nextEnd);
+                  }
+                }}
+              />
+            </>
+          ) : null}
+          <div style={{ fontSize: 12, opacity: 0.75, marginTop: 4 }}>
+            {probing
+              ? "Reading song length..."
+              : duration !== null
+                ? `Song length: ${formatLoopPointSeconds(duration)}`
+                : "Song length unknown; playback clamps the loop to the song once metadata loads."}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+const AssignedPlaylist = ({
+  track,
+  scope,
+  refresh,
+  onLoopPointsChange,
+}: {
+  track: GlobalTrack | null;
+  scope: string;
+  refresh: () => Promise<void>;
+  onLoopPointsChange: (
+    path: string,
+    loopStart: number | null,
+    loopEnd: number | null
+  ) => Promise<void>;
+}) => {
   const [busy, setBusy] = useState(false);
   const list = track ? [track, ...(track.additionalTracks ?? [])] : [];
   return <PanelSection title={`Assigned songs (${list.length})`}>
     <PanelSectionRow><div>
       <div style={{fontSize: 12, opacity: .7, marginBottom: 6}}>{list.length ? "New songs are added to this playlist. Use the arrows to change playback order." : "No songs yet. Search YouTube to add your first song."}</div>
     </div></PanelSectionRow>
-    {list.map((item, i) => <PanelSectionRow key={item.path}><div style={{width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "4px 0"}}>
-      <div title={item.filename} style={{flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13}}>{i + 1}. {toHumanReadableTrackName(item.filename)}</div>
-      {list.length > 1 && <Focusable flow-children="row" style={{display: "flex", gap: 4}} >
-        {([-1, 1] as const).map(direction => <ControllerButton key={direction} style={{minWidth: 30, width: 30, height: 28, padding: 0, fontSize: 14}}
-          disabled={busy || (direction === -1 ? i === 0 : i === list.length - 1)}
-          aria-label={`${direction === -1 ? "Move up" : "Move down"}: ${item.filename}`}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await movePlaylistTrack(scope, item.path, direction);
-              window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-              await refresh();
-            } catch (error) { toaster.toast({title: "ThemeDeck", body: getErrorMessage(error, "Unable to reorder songs")}); }
-            finally { setBusy(false); }
-          }}>{direction === -1 ? "↑" : "↓"}</ControllerButton>)}
-      </Focusable>}
-      <ControllerButton style={{minWidth: 64, width: "auto", height: 28, padding: "2px 8px", fontSize: 12}} disabled={busy} onClick={async () => {
-        setBusy(true);
-        try { await removePlaylistTrack(scope, item.path); handleSongStorageChanged(); await refresh(); }
-        catch (error) { toaster.toast({title: "ThemeDeck", body: getErrorMessage(error, "Unable to remove song")}); }
-        finally { setBusy(false); }
-      }}>Remove</ControllerButton>
+    {list.map((item, i) => <PanelSectionRow key={item.path}><div style={{width: "100%"}}>
+      <div style={{width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "4px 0"}}>
+        <div title={item.filename} style={{flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13}}>{i + 1}. {toHumanReadableTrackName(item.filename)}</div>
+        {list.length > 1 && <Focusable flow-children="row" style={{display: "flex", gap: 4}} >
+          {([-1, 1] as const).map(direction => <ControllerButton key={direction} style={{minWidth: 30, width: 30, height: 28, padding: 0, fontSize: 14}}
+            disabled={busy || (direction === -1 ? i === 0 : i === list.length - 1)}
+            aria-label={`${direction === -1 ? "Move up" : "Move down"}: ${item.filename}`}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await movePlaylistTrack(scope, item.path, direction);
+                window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
+                await refresh();
+              } catch (error) { toaster.toast({title: "ThemeDeck", body: getErrorMessage(error, "Unable to reorder songs")}); }
+              finally { setBusy(false); }
+            }}>{direction === -1 ? "↑" : "↓"}</ControllerButton>)}
+        </Focusable>}
+        <ControllerButton style={{minWidth: 64, width: "auto", height: 28, padding: "2px 8px", fontSize: 12}} disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { await removePlaylistTrack(scope, item.path); handleSongStorageChanged(); await refresh(); }
+          catch (error) { toaster.toast({title: "ThemeDeck", body: getErrorMessage(error, "Unable to remove song")}); }
+          finally { setBusy(false); }
+        }}>Remove</ControllerButton>
+      </div>
+      <PlaylistLoopPointsEditor
+        item={item as GameTrack}
+        loopEnabled={track?.loop !== false}
+        onSave={onLoopPointsChange}
+      />
     </div></PanelSectionRow>)}
   </PanelSection>;
 };
@@ -4130,6 +4599,145 @@ const MarqueeText = ({ text }: { text: string }) => {
 const clamp = (value: number, min = 0, max = 1) =>
   Math.min(max, Math.max(min, value));
 
+const LOOP_POINT_PRECISION = 0.25;
+const LOOP_POINT_TICK_MS = 50;
+
+type LoopPointInterval = { loopStart: number; loopEnd: number };
+
+const normalizeLoopPoints = (
+  loopStart: unknown,
+  loopEnd: unknown
+): LoopPointInterval | null => {
+  if (typeof loopStart !== "number" || typeof loopEnd !== "number") {
+    return null;
+  }
+  if (!Number.isFinite(loopStart) || !Number.isFinite(loopEnd)) {
+    return null;
+  }
+  if (loopStart < 0 || loopEnd < 0) {
+    return null;
+  }
+  const start =
+    Math.floor(loopStart / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION;
+  const end =
+    Math.floor(loopEnd / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+    return null;
+  }
+  return { loopStart: start, loopEnd: end };
+};
+
+const finiteAudioDuration = (duration: unknown): number | null =>
+  typeof duration === "number" && Number.isFinite(duration) && duration > 0
+    ? duration
+    : null;
+
+const resolveLoopPointWindow = (
+  loopStart: unknown,
+  loopEnd: unknown,
+  duration: unknown
+): LoopPointInterval | null => {
+  const normalized = normalizeLoopPoints(loopStart, loopEnd);
+  if (!normalized) {
+    return null;
+  }
+  let { loopStart: start, loopEnd: end } = normalized;
+  const total = finiteAudioDuration(duration);
+  if (total !== null) {
+    if (start >= total) {
+      return null;
+    }
+    end = Math.min(end, total);
+    if (start >= end) {
+      return null;
+    }
+  }
+  return { loopStart: start, loopEnd: end };
+};
+
+type LoopPointDecision =
+  | { action: "wait" }
+  | { action: "seek"; start: number }
+  | {
+      action: "disable";
+      reason: "loop_disabled" | "no_loop_points" | "invalid_interval";
+    };
+
+const getLoopPointDecision = (
+  loopStart: unknown,
+  loopEnd: unknown,
+  loopEnabled: boolean,
+  position: number,
+  duration: number | null,
+  ended: boolean
+): LoopPointDecision => {
+  if (!loopEnabled) {
+    return { action: "disable", reason: "loop_disabled" };
+  }
+  if (!normalizeLoopPoints(loopStart, loopEnd)) {
+    return { action: "disable", reason: "no_loop_points" };
+  }
+  const window = resolveLoopPointWindow(loopStart, loopEnd, duration);
+  if (!window) {
+    return { action: "disable", reason: "invalid_interval" };
+  }
+  if (
+    ended ||
+    (Number.isFinite(position) && position >= window.loopEnd)
+  ) {
+    return { action: "seek", start: window.loopStart };
+  }
+  return { action: "wait" };
+};
+
+const formatLoopPointSeconds = (seconds: number): string => {
+  const rounded = Math.round(seconds * 4) / 4;
+  const text = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return `${text}s`;
+};
+
+const updatePlaylistTrackLoopPoints = <
+  T extends {
+    path: string;
+    additionalTracks?: T[];
+    loopStart?: number;
+    loopEnd?: number;
+  },
+>(
+  track: T,
+  path: string,
+  loopStart: number | null,
+  loopEnd: number | null
+): T => {
+  const clearing = loopStart === null && loopEnd === null;
+  const normalized =
+    !clearing && loopStart !== null && loopEnd !== null
+      ? normalizeLoopPoints(loopStart, loopEnd)
+      : null;
+  if (!clearing && !normalized) {
+    return track;
+  }
+  const apply = (item: T): T => {
+    if (item.path !== path) {
+      return item;
+    }
+    const next = { ...item };
+    if (clearing) {
+      delete next.loopStart;
+      delete next.loopEnd;
+    } else if (normalized) {
+      next.loopStart = normalized.loopStart;
+      next.loopEnd = normalized.loopEnd;
+    }
+    return next;
+  };
+  const updated = apply(track);
+  return track.additionalTracks
+    ? { ...updated, additionalTracks: track.additionalTracks.map(apply) }
+    : updated;
+};
 
 const formatDuration = (seconds?: number | null) => {
   if (!seconds || seconds <= 0) {
@@ -4262,6 +4870,7 @@ const normalizeGlobalTrack = (
   if (!raw?.path) {
     return null;
   }
+  const loopPoints = normalizeLoopPoints(raw.loop_start, raw.loop_end);
   return {
     additionalTracks: (raw.additional_tracks ?? []).map(item => normalizeGlobalTrack(item)).filter((item): item is GlobalTrack => !!item),
     path: raw.path,
@@ -4272,6 +4881,8 @@ const normalizeGlobalTrack = (
         ? clamp(raw.start_offset, 0, 30)
         : 0,
     loop: raw.loop !== false,
+    loopStart: loopPoints?.loopStart,
+    loopEnd: loopPoints?.loopEnd,
   };
 };
 
@@ -4288,6 +4899,7 @@ const normalizeTracks = (raw: RawTrackMap | null | undefined, updateShelves = tr
     const appId = Number.isNaN(idFromKey) ? track.app_id : idFromKey;
     if (appId === undefined || appId === null || Number.isNaN(appId)) continue;
 
+    const loopPoints = normalizeLoopPoints(track.loop_start, track.loop_end);
     normalized[appId] = {
       appId,
       additionalTracks: (track.additional_tracks ?? []).map(item => ({...normalizeGlobalTrack(item)!, additionalTracks: undefined, appId, youtubeId: item.youtube_id})),
@@ -4303,6 +4915,8 @@ const normalizeTracks = (raw: RawTrackMap | null | undefined, updateShelves = tr
           ? clamp(track.start_offset, 0, 30)
           : 0,
       loop: track.loop !== false,
+      loopStart: loopPoints?.loopStart,
+      loopEnd: loopPoints?.loopEnd,
       youtubeId: typeof track.youtube_id === "string" ? track.youtube_id : undefined,
     };
   }
@@ -5141,8 +5755,21 @@ const refreshAutoPlaybackTrackCache = async () => {
     latestGlobalTrackForAutoPlay = normalizeGlobalTrack(globalData);
     latestStoreTrackForAutoPlay = normalizeGlobalTrack(storeData);
     if (sharedAudio && currentPlayingTrack) {
-      const list = playlistForScope(currentPlayingTrack.appId);
-      sharedAudio.loop = list.length === 1 && list[0].loop;
+      const appId = currentPlayingTrack.appId;
+      const activePath = currentPlayingTrack.path;
+      const list = playlistForScope(appId);
+      const active =
+        list.find((item) => item.path === activePath) ??
+        currentPlayingTrack;
+      if (playbackState.appId === appId && playbackState.status === "playing") {
+        startLoopPointWatcher(active);
+      } else {
+        sharedAudio.loop = shouldUseNativeAudioLoop(
+          appId,
+          active,
+          sharedAudio.duration
+        );
+      }
     }
     if (
       !latestGlobalTrackForAutoPlay ||
@@ -9085,6 +9712,51 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     }
   };
 
+  const handleTrackLoopPointsChange = async (
+    path: string,
+    loopStart: number | null,
+    loopEnd: number | null
+  ) => {
+    if (!track || !appId) return;
+    const normalized =
+      loopStart !== null && loopEnd !== null
+        ? normalizeLoopPoints(loopStart, loopEnd)
+        : null;
+    if ((loopStart !== null || loopEnd !== null) && !normalized) {
+      toaster.toast({
+        title: "ThemeDeck",
+        body: "Loop start must be less than loop end (0.25s steps).",
+      });
+      return;
+    }
+    const nextStart = normalized?.loopStart ?? null;
+    const nextEnd = normalized?.loopEnd ?? null;
+    const nextTrack = updatePlaylistTrackLoopPoints(
+      track,
+      path,
+      nextStart,
+      nextEnd
+    );
+    setTrack(nextTrack);
+    applyLoopPointsToActiveTrack(appId, path, nextStart, nextEnd);
+    try {
+      const updated = await updateLoopPoints(
+        assignmentKey,
+        path,
+        nextStart,
+        nextEnd
+      );
+      setTrack(normalizeSelection(updated) ?? nextTrack);
+      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
+    } catch (error) {
+      console.error("[ThemeDeck] route loop points update failed", error);
+      toaster.toast({
+        title: "ThemeDeck",
+        body: "Couldn't save loop points",
+      });
+    }
+  };
+
   const handleTrackPreviewToggle = () => {
     if (!track || !appId) return;
     if (playback.appId === appId && playback.status === "playing") {
@@ -9660,7 +10332,12 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
           </PanelSectionRow>
         </PanelSection>
 
-        <AssignedPlaylist track={track} scope={assignmentKey} refresh={loadTrack} />
+        <AssignedPlaylist
+          track={track}
+          scope={assignmentKey}
+          refresh={loadTrack}
+          onLoopPointsChange={handleTrackLoopPointsChange}
+        />
         <Focusable flow-children="row" style={{display: "flex", gap: 8, margin: "10px 0"}}>
           <ControllerButton onClick={() => setMusicPanel(musicPanel === "settings" ? null : "settings")} onCancel={navigateBack}>{musicPanel === "settings" ? "Hide playlist settings" : "Playlist settings"}</ControllerButton>
           <ControllerButton onClick={() => setMusicPanel(musicPanel === "files" ? null : "files")} onCancel={navigateBack}>{musicPanel === "files" ? "Hide local files" : "Browse local files"}</ControllerButton>
@@ -9678,7 +10355,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
             <Focusable style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 24px"}}>
               <SliderField className="themedeck-compact-slider" value={Math.round(track.volume * 100)} label="Volume" min={0} max={100} step={5} valueSuffix="%" showValue onChange={handleTrackVolumeChange} />
               <SliderField className="themedeck-compact-slider" value={track.startOffset} label="Start skip" min={0} max={30} step={0.25} valueSuffix="s" showValue onChange={handleTrackStartOffsetChange} />
-              <div style={{gridColumn: "1 / -1"}}><ToggleField checked={track.loop} label="Loop playlist" onChange={handleTrackLoopChange} /></div>
+              <div style={{gridColumn: "1 / -1"}}><ToggleField checked={track.loop} label="Loop playlist" description="When a song has loop points, its selected section repeats instead of advancing to the next song." onChange={handleTrackLoopChange} /></div>
             </Focusable>
           </> : <div style={{fontSize: 13}}>No music selected yet.</div>}
         </div>}

@@ -255,6 +255,39 @@ def clamp_seconds(value: float, minimum: float = 0.0, maximum: float = 30.0) -> 
     return max(minimum, min(maximum, value))
 
 
+LOOP_POINT_PRECISION = 0.25
+
+
+def quantize_loop_point(value: float) -> float:
+    return math.floor(value / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION
+
+
+def normalize_loop_points(
+    loop_start: Any, loop_end: Any
+) -> tuple[float, float] | None:
+    """Validate and round optional per-track loop points to 0.25 s precision."""
+    if loop_start is None and loop_end is None:
+        return None
+    if loop_start is None or loop_end is None:
+        raise ValueError("Both loop start and loop end are required")
+    if isinstance(loop_start, bool) or isinstance(loop_end, bool):
+        raise ValueError("Loop points must be numbers")
+    try:
+        start = float(loop_start)
+        end = float(loop_end)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Loop points must be numbers") from error
+    if not math.isfinite(start) or not math.isfinite(end):
+        raise ValueError("Loop points must be finite")
+    if start < 0 or end < 0:
+        raise ValueError("Loop points must be nonnegative")
+    start = quantize_loop_point(start)
+    end = quantize_loop_point(end)
+    if end <= 0 or start >= end:
+        raise ValueError("Loop start must be less than loop end")
+    return start, end
+
+
 class Plugin:
     def __init__(self) -> None:
         self._storage_lock = asyncio.Lock()
@@ -783,6 +816,43 @@ class Plugin:
         if key not in self._tracks:
             raise ValueError(f"No track found for app {app_id}")
         self._tracks[key]["loop"] = bool(loop)
+        self._save_tracks()
+        return self._tracks
+
+    async def set_loop_points(
+        self,
+        key: str,
+        path: str | None,
+        loop_start: float | None,
+        loop_end: float | None,
+    ) -> dict[str, dict[str, Any]]:
+        """Store optional loop points on a game, global, or store playlist entry.
+
+        Backend players do not implement loop points; the browser player handles
+        them. Pass None for both values to clear them.
+        """
+        if key not in self._tracks:
+            raise ValueError(f"No track found for {key}")
+        root = self._tracks[key]
+        if path is None or path == root.get("path"):
+            target = root
+        else:
+            target = next(
+                (
+                    item
+                    for item in root.get("additional_tracks", [])
+                    if item.get("path") == path
+                ),
+                None,
+            )
+            if target is None:
+                raise ValueError("Song no longer exists in this playlist")
+        normalized = normalize_loop_points(loop_start, loop_end)
+        if normalized is None:
+            target.pop("loop_start", None)
+            target.pop("loop_end", None)
+        else:
+            target["loop_start"], target["loop_end"] = normalized
         self._save_tracks()
         return self._tracks
 
