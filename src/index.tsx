@@ -483,16 +483,13 @@ const UI_MODE_POLL_MS = 2000;
 const UI_MODE_CACHE_MS = 1000;
 const RUNNING_APP_POLL_MS = 1250;
 const LAUNCH_FINISH_FALLBACK_MS = 8000;
-const SP_TAB_CANDIDATES = [
-  "SP",
-  "sp",
-  "SharedJSContext",
-  "Steam",
-  "SteamUI",
-  "MainMenu",
-  "GamepadUI",
-  "Library",
-] as const;
+// Decky's @decky/api executeInTab accepts a tab name but has no API to list
+// live CEF targets. Legacy names such as SP/Steam/MainMenu/Library no longer
+// exist on current Steam clients; probing them hangs until timeout and makes
+// Decky log a ValueError serialization error. SharedJSContext is the stable
+// target shared by Big Picture and desktop Steam.
+const SP_TAB_CANDIDATES = ["SharedJSContext"] as const;
+const STORE_TAB_PROBE_TIMEOUT_MS = 1000;
 const LIBRARY_EXCLUDED_APP_IDS = new Set<number>([
   7, // Steam client
   760, // Steam screenshots/uploader component
@@ -4018,6 +4015,13 @@ const isGamepadContextMenuVisible = (): boolean => {
 };
 
 const isStorePathSync = (): boolean => {
+  const routerRoute = getStoreRouterRoute();
+  if (routerRoute === "non-store") {
+    return false;
+  }
+  if (routerRoute === "store") {
+    return true;
+  }
   if (getStoreRouteCandidates().some((route) => isStoreRoute(route))) {
     return true;
   }
@@ -4038,7 +4042,14 @@ const isStorePathSync = (): boolean => {
   return false;
 };
 
-const isStorePath = (): boolean => storeContextActive || isStorePathSync();
+const isStorePath = (): boolean => {
+  // A concrete Home/Library/ThemeDeck route wins over retained Store windows
+  // and over a storeContextActive value from the previous route.
+  if (getStoreRouterRoute() === "non-store") {
+    return false;
+  }
+  return storeContextActive || isStorePathSync();
+};
 
 const detectStoreFromTabs = async (): Promise<boolean> => {
   const probeCode = `
@@ -4064,11 +4075,15 @@ const detectStoreFromTabs = async (): Promise<boolean> => {
   `;
   const results = await Promise.all(
     SP_TAB_CANDIDATES.map(async (tab) => {
+      let timeoutId: number | null = null;
       try {
         const result = await Promise.race([
           executeInTab(tab, true, probeCode),
           new Promise<null>((resolve) => {
-            window.setTimeout(() => resolve(null), 1000);
+            timeoutId = window.setTimeout(
+              () => resolve(null),
+              STORE_TAB_PROBE_TIMEOUT_MS
+            );
           }),
         ]);
         const value =
@@ -4078,6 +4093,10 @@ const detectStoreFromTabs = async (): Promise<boolean> => {
         return value === true || value === "true";
       } catch {
         return false;
+      } finally {
+        if (timeoutId !== null) {
+          window.clearTimeout(timeoutId);
+        }
       }
     })
   );
@@ -4090,8 +4109,24 @@ const refreshStoreContext = async () => {
   }
   autoPlaybackStoreProbeInFlight = true;
   try {
-    const syncStore = isStorePathSync();
-    const tabStore = await detectStoreFromTabs();
+    const routerRoute = getStoreRouterRoute();
+    if (routerRoute === "non-store") {
+      if (storeContextActive) {
+        storeContextActive = false;
+        scheduleAutoPlaybackFromContext();
+      }
+      return;
+    }
+    const syncStore = routerRoute === "store" ? true : isStorePathSync();
+    const tabStore =
+      routerRoute === "unknown" && !syncStore ? await detectStoreFromTabs() : false;
+    if (getStoreRouterRoute() === "non-store") {
+      if (storeContextActive) {
+        storeContextActive = false;
+        scheduleAutoPlaybackFromContext();
+      }
+      return;
+    }
     const next = syncStore || tabStore;
     if (next !== storeContextActive) {
       storeContextActive = next;
@@ -4135,6 +4170,29 @@ const getRouterPath = (): string => {
     if (!/^\/index\.html(?:[?#]|$)/i.test(candidate)) return candidate;
   }
   return candidates[0] || "";
+};
+
+const getStoreRouterRoute = (): "store" | "non-store" | "unknown" => {
+  // Windows Steam can expose /routes/library/home rather than /library/home.
+  const path = getRouterPath()
+    .replace(/^\/routes(?=\/)/, "")
+    .split(/[?#]/)[0]
+    .toLowerCase();
+  if (!path || /^\/index\.html(?:\/|$)/.test(path)) {
+    return "unknown";
+  }
+  if (isStoreRoute(path)) {
+    return "store";
+  }
+  if (
+    /^\/(?:library|home)(?:\/|$)/.test(path) ||
+    path === "/themedeck" ||
+    path.startsWith("/themedeck/") ||
+    looksLikeThemeDeckSignal(path)
+  ) {
+    return "non-store";
+  }
+  return "unknown";
 };
 
 const isHoverPlaybackRoute = (): boolean => {
