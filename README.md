@@ -21,7 +21,7 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 
 ### Set up YouTube search, previews, and downloads
 
-Use **Install YouTube support**, **Set up YouTube support**, or **Update YouTube support** in ThemeDeck, depending on what the chooser shows. ThemeDeck checks the downloader (`yt-dlp`) and its JavaScript runtime (Deno), installs missing support, and reports their status. Setup also supports Windows. Previews are cached locally; new downloads use M4A without requiring an MP3 conversion. Existing MP3 assignments still work.
+Use **Install YouTube support**, **Set up YouTube support**, or **Update YouTube support** in ThemeDeck, depending on what the chooser shows. ThemeDeck checks the downloader (`yt-dlp`) and its JavaScript runtime (Deno), installs missing support, and reports their status. Setup also supports Windows. Previews are cached locally; YouTube downloads prefer M4A without requiring an MP3 conversion, while other supported media sites use compatible audio formats such as MP3, Ogg, FLAC, WAV, AAC, or M4A. Existing MP3 assignments still work.
 
 If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on the same device, then enable **Use Firefox cookies for YouTube** in ThemeDeck. This option is off by default and does not modify your global downloader configuration. YouTube can still reject individual videos.
 
