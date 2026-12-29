@@ -7932,7 +7932,9 @@ const Content = () => {
             />
             <div style={{ opacity: 0.78, fontSize: "0.84rem", marginTop: "0.35rem" }}>
               Final volume = selected mode result × scope level, capped at 100%.
-              Setting a scope level or playlist volume to 0 mutes that music.
+              A scope level of 0 always mutes that music. Playlist volume 0
+              mutes in Multiply and Playlist priority modes; legacy Master
+              override still takes precedence when master is below 100%.
               Boost above 100% is not included.
             </div>
           </div>
