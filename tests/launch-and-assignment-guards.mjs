@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const frontend = readFileSync(new URL("../src/index.tsx", import.meta.url), "utf8");
+assert.match(frontend, /const RUNNING_APP_POLL_MS = 500;/);
+assert.match(frontend, /stopPlayback\(false, "setRunningGameAppId"\)/);
+assert.match(frontend, /downloadYouTubeAudio\(game\.appid, result\.webpage_url, true\)/);
+assert.match(frontend, /if \(\(response as any\)\?\.skipped\)/);
+assert.match(frontend, /Skipped \$\{gameName\} \(already assigned\)/);
+const python = readFileSync(new URL("../main.py", import.meta.url), "utf8");
+assert.match(python, /async def download_youtube_audio\(\s*self, app_id: int, video_url: str, skip_if_existing: bool = False/);
+console.log("Launch stop latency guard and skip-existing auto-assignment wiring checks passed");
