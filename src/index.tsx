@@ -54,6 +54,12 @@ import {
   FaStepForward,
 } from "react-icons/fa";
 import { startDeckShelvesIntegration, updateShelfAssignments } from "./deck-shelves";
+import {
+  computeEffectiveVolume,
+  getVolumeScopeForAppId,
+  parseVolumeMode,
+} from "./volume";
+import type { VolumeMode, VolumeScope } from "./volume";
 import { spectrumHeights, smoothHeights } from "./visualizer";
 import { BUILD_ID, BUILD_LABEL } from "./build-info";
 import { getErrorMessage } from "./error-message";
@@ -475,6 +481,18 @@ const NOW_PLAYING_CARD_WIDTH_STORAGE_KEY = "themedeck:nowPlayingCardWidth";
 const NOW_PLAYING_CARD_WIDTH_EVENT = "themedeck:now-playing-card-width-changed";
 const MASTER_VOLUME_STORAGE_KEY = "themedeck:masterVolume";
 const MASTER_VOLUME_EVENT = "themedeck:master-volume-changed";
+const VOLUME_MODE_STORAGE_KEY = "themedeck:volumeMode";
+const VOLUME_MODE_EVENT = "themedeck:volume-mode-changed";
+const VOLUME_SCOPE_STORAGE_KEYS: Record<VolumeScope, string> = {
+  game: "themedeck:gameVolume",
+  ambient: "themedeck:ambientVolume",
+  store: "themedeck:storeVolume",
+};
+const VOLUME_SCOPE_EVENTS: Record<VolumeScope, string> = {
+  game: "themedeck:game-volume-changed",
+  ambient: "themedeck:ambient-volume-changed",
+  store: "themedeck:store-volume-changed",
+};
 const GLOBAL_AMBIENT_APP_ID = -1;
 const STORE_TRACK_APP_ID = -2;
 const UI_MODE_GAMEPAD = 4;
@@ -579,6 +597,10 @@ let globalAmbientResumeSnapshot: {
 } | null = null;
 let ambientInterruptionModeRuntime: AmbientInterruptionMode = "stop";
 let masterVolumeRuntime = 1;
+let volumeModeRuntime: VolumeMode = "override";
+let gameVolumeLevelRuntime = 1;
+let ambientVolumeLevelRuntime = 1;
+let storeVolumeLevelRuntime = 1;
 let stopPlaybackFadeInterval: number | null = null;
 let stopPlaybackToken = 0;
 const USE_BACKEND_PLAYBACK = false;
@@ -910,11 +932,72 @@ const persistMasterVolumeSetting = (value: number) => {
   persistNumericPreference(MASTER_VOLUME_STORAGE_KEY, MASTER_VOLUME_EVENT, normalized);
 };
 
-const getEffectiveTrackVolume = (trackVolume: number | undefined): number => {
-  if (masterVolumeRuntime < 1) {
-    return masterVolumeRuntime;
+const readVolumeModeSetting = (): VolumeMode => {
+  try {
+    const raw = window.localStorage?.getItem(VOLUME_MODE_STORAGE_KEY);
+    const parsed = parseVolumeMode(raw);
+    volumeModeRuntime = parsed;
+    return parsed;
+  } catch (error) {
+    console.error("[ThemeDeck] unable to read volume mode", error);
+    return volumeModeRuntime;
   }
-  return clamp(trackVolume ?? 1);
+};
+
+const persistVolumeModeSetting = (value: VolumeMode) => {
+  const normalized = parseVolumeMode(value);
+  volumeModeRuntime = normalized;
+  try {
+    window.localStorage?.setItem(VOLUME_MODE_STORAGE_KEY, normalized);
+  } catch (error) {
+    console.error("[ThemeDeck] unable to store volume mode", error);
+  }
+  window.dispatchEvent(
+    new CustomEvent<VolumeMode>(VOLUME_MODE_EVENT, { detail: normalized })
+  );
+};
+
+const setScopeVolumeLevelRuntime = (scope: VolumeScope, value: number) => {
+  if (scope === "game") gameVolumeLevelRuntime = value;
+  else if (scope === "ambient") ambientVolumeLevelRuntime = value;
+  else storeVolumeLevelRuntime = value;
+};
+
+const getScopeVolumeLevelRuntime = (scope: VolumeScope): number => {
+  if (scope === "game") return gameVolumeLevelRuntime;
+  if (scope === "ambient") return ambientVolumeLevelRuntime;
+  return storeVolumeLevelRuntime;
+};
+
+const readScopeVolumeLevelSetting = (scope: VolumeScope): number => {
+  const normalized = Math.round(
+    clamp(readNumericPreference(VOLUME_SCOPE_STORAGE_KEYS[scope], 100), 0, 100)
+  );
+  setScopeVolumeLevelRuntime(scope, normalized / 100);
+  return normalized;
+};
+
+const persistScopeVolumeLevelSetting = (scope: VolumeScope, value: number) => {
+  const normalized = Math.round(clamp(value, 0, 100));
+  setScopeVolumeLevelRuntime(scope, normalized / 100);
+  persistNumericPreference(
+    VOLUME_SCOPE_STORAGE_KEYS[scope],
+    VOLUME_SCOPE_EVENTS[scope],
+    normalized
+  );
+};
+
+const getEffectiveTrackVolume = (
+  appId: number,
+  trackVolume: number | undefined
+): number => {
+  const scope = getVolumeScopeForAppId(appId);
+  return computeEffectiveVolume(
+    volumeModeRuntime,
+    masterVolumeRuntime,
+    trackVolume,
+    getScopeVolumeLevelRuntime(scope)
+  );
 };
 
 const subscribePlayback = (listener: (state: PlaybackState) => void) => {
@@ -1552,7 +1635,7 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
           : configuredOffset;
       const result = await playTrackBackend(
         track.path,
-        getEffectiveTrackVolume(track.volume),
+        getEffectiveTrackVolume(track.appId, track.volume),
         track.loop !== false,
         offset
       );
@@ -1560,7 +1643,7 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
         appId: track.appId,
         reason,
         path: track.path,
-        volume: getEffectiveTrackVolume(track.volume),
+        volume: getEffectiveTrackVolume(track.appId, track.volume),
         trackVolume: clamp(track.volume ?? 1),
         masterVolume: masterVolumeRuntime,
         loop: track.loop !== false,
@@ -1614,7 +1697,7 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
 
     audio.loop = playlistForScope(track.appId).length <= 1 && track.loop !== false;
     audio.muted = false;
-    audio.volume = getEffectiveTrackVolume(track.volume);
+    audio.volume = getEffectiveTrackVolume(track.appId, track.volume);
     const configuredOffset = clamp(track.startOffset ?? 0, 0, 30);
     const offset =
       typeof track.resumeTime === "number" && Number.isFinite(track.resumeTime)
@@ -1746,13 +1829,18 @@ const applyVolumeToActiveTrack = (appId: number, volume: number) => {
   if (!sharedAudio) {
     return;
   }
+  if (USE_BACKEND_PLAYBACK) {
+    // Backend player volume is fixed at process start. Preserve playback and
+    // apply the new value on the next play_track_backend call; do not restart.
+    return;
+  }
   if (
     playbackState.appId !== appId ||
     playbackState.status !== "playing"
   ) {
     return;
   }
-  sharedAudio.volume = getEffectiveTrackVolume(volume);
+  sharedAudio.volume = getEffectiveTrackVolume(appId, volume);
 };
 
 const applyStartOffsetToActiveTrack = (appId: number, startOffset: number) => {
@@ -1793,10 +1881,17 @@ const getTrackVolumeForPlaybackState = (state: PlaybackState): number | undefine
 };
 
 const applyMasterVolumeToActiveTrack = () => {
-  if (!sharedAudio || playbackState.status !== "playing") {
+  const appId = playbackState.appId;
+  if (!sharedAudio || playbackState.status !== "playing" || appId === null) {
+    return;
+  }
+  if (USE_BACKEND_PLAYBACK) {
+    // Backend players receive volume at process start; keep the active process
+    // playing and apply the new level on the next play_track_backend call.
     return;
   }
   sharedAudio.volume = getEffectiveTrackVolume(
+    appId,
     getTrackVolumeForPlaybackState(playbackState)
   );
 };
@@ -4658,6 +4753,10 @@ const handleMasterVolumeChanged = () => {
   scheduleAutoPlaybackFromContext();
 };
 
+const handleVolumeSettingsChanged = () => {
+  applyMasterVolumeToActiveTrack();
+};
+
 const discardPlaybackResources = (reason: string) => {
   playInvocationCounter += 1;
   playInFlightSignature = null;
@@ -4794,6 +4893,10 @@ const startAutoPlaybackCoordinator = () => {
   ambientInterruptionModeRuntime = readAmbientInterruptionModeSetting();
   launchStopModeRuntime = readLaunchStopModeSetting();
   masterVolumeRuntime = readMasterVolumeSetting() / 100;
+  readVolumeModeSetting();
+  readScopeVolumeLevelSetting("game");
+  readScopeVolumeLevelSetting("ambient");
+  readScopeVolumeLevelSetting("store");
   startHoverPlaybackWatcher();
   startSystemLifecycleWatcher();
   startDesktopModeWatcher();
@@ -4824,6 +4927,10 @@ const startAutoPlaybackCoordinator = () => {
   window.addEventListener(LAUNCH_STOP_MODE_EVENT, handleLaunchStopModeChanged);
   window.addEventListener(BACKGROUND_MUSIC_EVENT, handleBackgroundMusicChanged);
   window.addEventListener(MASTER_VOLUME_EVENT, handleMasterVolumeChanged);
+  window.addEventListener(VOLUME_MODE_EVENT, handleVolumeSettingsChanged);
+  window.addEventListener(VOLUME_SCOPE_EVENTS.game, handleVolumeSettingsChanged);
+  window.addEventListener(VOLUME_SCOPE_EVENTS.ambient, handleVolumeSettingsChanged);
+  window.addEventListener(VOLUME_SCOPE_EVENTS.store, handleVolumeSettingsChanged);
   window.addEventListener(TRACKS_UPDATED_EVENT, refreshAutoPlaybackTrackCache);
   refreshStoreContext();
   autoPlaybackRouteInterval = window.setInterval(() => {
@@ -4868,6 +4975,10 @@ const stopAutoPlaybackCoordinator = () => {
   );
   window.removeEventListener(BACKGROUND_MUSIC_EVENT, handleBackgroundMusicChanged);
   window.removeEventListener(MASTER_VOLUME_EVENT, handleMasterVolumeChanged);
+  window.removeEventListener(VOLUME_MODE_EVENT, handleVolumeSettingsChanged);
+  window.removeEventListener(VOLUME_SCOPE_EVENTS.game, handleVolumeSettingsChanged);
+  window.removeEventListener(VOLUME_SCOPE_EVENTS.ambient, handleVolumeSettingsChanged);
+  window.removeEventListener(VOLUME_SCOPE_EVENTS.store, handleVolumeSettingsChanged);
   window.removeEventListener(TRACKS_UPDATED_EVENT, refreshAutoPlaybackTrackCache);
   stopDesktopModeWatcher();
   if (autoPlaybackRouteInterval) {
@@ -5111,6 +5222,66 @@ const useMasterVolumeSetting = (): [number, (value: number) => void] => {
   return [value, update];
 };
 
+const useVolumeModeSetting = (): [VolumeMode, (value: VolumeMode) => void] => {
+  const [value, setValue] = useState<VolumeMode>(() => readVolumeModeSetting());
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<VolumeMode>).detail;
+      setValue(parseVolumeMode(detail));
+    };
+    window.addEventListener(VOLUME_MODE_EVENT, handler as EventListener);
+    return () =>
+      window.removeEventListener(VOLUME_MODE_EVENT, handler as EventListener);
+  }, []);
+
+  const update = useCallback((next: VolumeMode) => {
+    const normalized = parseVolumeMode(next);
+    setValue(normalized);
+    persistVolumeModeSetting(normalized);
+    applyMasterVolumeToActiveTrack();
+  }, []);
+
+  return [value, update];
+};
+
+const useScopeVolumeLevelSetting = (
+  scope: VolumeScope
+): [number, (value: number) => void] => {
+  const [value, setValue] = useState<number>(() =>
+    readScopeVolumeLevelSetting(scope)
+  );
+
+  useEffect(() => {
+    const eventName = VOLUME_SCOPE_EVENTS[scope];
+    const handler = (event: Event) => {
+      const parsed = Number.parseFloat(
+        String((event as CustomEvent<number>).detail ?? "")
+      );
+      setValue(
+        Number.isFinite(parsed)
+          ? Math.round(clamp(parsed, 0, 100))
+          : readScopeVolumeLevelSetting(scope)
+      );
+    };
+    window.addEventListener(eventName, handler as EventListener);
+    return () =>
+      window.removeEventListener(eventName, handler as EventListener);
+  }, [scope]);
+
+  const update = useCallback(
+    (next: number) => {
+      const normalized = Math.round(clamp(next, 0, 100));
+      setValue(normalized);
+      persistScopeVolumeLevelSetting(scope, normalized);
+      applyMasterVolumeToActiveTrack();
+    },
+    [scope]
+  );
+
+  return [value, update];
+};
+
 const useAmbientInterruptionModeSetting = (): [
   AmbientInterruptionMode,
   (value: AmbientInterruptionMode) => void
@@ -5273,6 +5444,13 @@ const Content = () => {
     useGlobalAmbientEnabledSetting();
   const [storeTrackEnabled, setStoreTrackEnabled] = useStoreTrackEnabledSetting();
   const [masterVolume, setMasterVolume] = useMasterVolumeSetting();
+  const [volumeMode, setVolumeMode] = useVolumeModeSetting();
+  const [gameVolumeLevel, setGameVolumeLevel] =
+    useScopeVolumeLevelSetting("game");
+  const [ambientVolumeLevel, setAmbientVolumeLevel] =
+    useScopeVolumeLevelSetting("ambient");
+  const [storeVolumeLevel, setStoreVolumeLevel] =
+    useScopeVolumeLevelSetting("store");
   const [ambientDisableStore, setAmbientDisableStore] =
     useAmbientDisableStoreSetting();
   const [ambientInterruptionMode, setAmbientInterruptionMode] =
@@ -7547,7 +7725,100 @@ const Content = () => {
           </PanelSectionRow>
         )}
       </PanelSection>
-      <PanelSection title="ThemeDeck master volume">
+      <PanelSection title="ThemeDeck volume">
+        <PanelSectionRow>
+          <div style={{ width: "100%" }}>
+            <div style={{ fontWeight: 600 }}>Volume mode</div>
+            <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
+              Choose how master volume, scope levels, and each playlist's Volume
+              combine. Default keeps the legacy Master override behavior.
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.35rem",
+                marginTop: "0.45rem",
+              }}
+              role="radiogroup"
+              aria-label="Volume mode"
+            >
+              {(
+                [
+                  {
+                    value: "override",
+                    label: "Master override (legacy)",
+                    description:
+                      "At master 100%, playlist volume is used; below 100%, master replaces playlist volume. Scope level multiplies the result.",
+                  },
+                  {
+                    value: "multiply",
+                    label: "Multiply",
+                    description:
+                      "Master × scope level × playlist volume, capped at 100%.",
+                  },
+                  {
+                    value: "track-priority",
+                    label: "Playlist priority",
+                    description:
+                      "A playlist volume below 100% replaces master; at 100%, master is used. Scope level multiplies the result.",
+                  },
+                ] as Array<{
+                  value: VolumeMode;
+                  label: string;
+                  description: string;
+                }>
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  className="DialogButton themedeck-fit themedeck-wrap"
+                  onClick={() => setVolumeMode(option.value)}
+                  role="radio"
+                  aria-checked={volumeMode === option.value}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "0.5rem",
+                    justifyContent: "flex-start",
+                    width: "100%",
+                    boxSizing: "border-box",
+                    whiteSpace: "normal",
+                    textAlign: "left",
+                    fontSize: "0.92rem",
+                    paddingRight: "0.65rem",
+                    paddingLeft: "0.65rem",
+                    border:
+                      volumeMode === option.value
+                        ? "1px solid rgba(120, 180, 255, 0.85)"
+                        : undefined,
+                  }}
+                >
+                  <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
+                    {volumeMode === option.value ? "(x)" : "( )"}
+                  </span>
+                  <span
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.1rem",
+                    }}
+                  >
+                    <span>{option.label}</span>
+                    <span
+                      style={{
+                        opacity: 0.75,
+                        fontSize: "0.78rem",
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {option.description}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </PanelSectionRow>
         <PanelSectionRow>
           <div style={{ width: "100%" }}>
             <SliderField
@@ -7560,9 +7831,49 @@ const Content = () => {
               showValue
               onChange={setMasterVolume}
             />
+          </div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div style={{ width: "100%" }}>
+            <div style={{ fontWeight: 600 }}>Scope levels</div>
+            <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
+              Global multipliers for game, ambient, and Store music. Defaults are
+              100% and existing per-playlist volumes are unchanged.
+            </div>
+            <SliderField
+              value={gameVolumeLevel}
+              label="Game music level"
+              min={0}
+              max={100}
+              step={1}
+              valueSuffix="%"
+              showValue
+              onChange={setGameVolumeLevel}
+            />
+            <SliderField
+              value={ambientVolumeLevel}
+              label="Ambient music level"
+              min={0}
+              max={100}
+              step={1}
+              valueSuffix="%"
+              showValue
+              onChange={setAmbientVolumeLevel}
+            />
+            <SliderField
+              value={storeVolumeLevel}
+              label="Store music level"
+              min={0}
+              max={100}
+              step={1}
+              valueSuffix="%"
+              showValue
+              onChange={setStoreVolumeLevel}
+            />
             <div style={{ opacity: 0.78, fontSize: "0.84rem", marginTop: "0.35rem" }}>
-              At 100%, ThemeDeck respects each game/global/store track volume. Below
-              100%, all ThemeDeck music plays at this volume instead.
+              Final volume = selected mode result × scope level, capped at 100%.
+              Setting a scope level or playlist volume to 0 mutes that music.
+              Boost above 100% is not included.
             </div>
           </div>
         </PanelSectionRow>
