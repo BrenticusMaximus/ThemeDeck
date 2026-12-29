@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Bulk auto-assign can now include non-Steam shortcuts (read from `userdata/*/config/shortcuts.vdf`), behind an "Include non-Steam shortcuts" toggle (on by default).
+- Adds a "Skip launcher and app shortcuts" toggle (on by default) so shortcuts like Battle.net, EA App or Ubisoft Connect are not given game music.
+- Cleans shortcut names before searching YouTube (drops tags like "(USA)" or "[GOG]" and trademark symbols).
+
 ## 4.1.0 - 2026-12-22
 - Adds optional play on hover for game tiles on Home, Recent Games, and in the Library.
 - Adds a separate Now Playing card toggle for hover music.

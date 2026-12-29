@@ -2,6 +2,15 @@
 
 Read `AGENTS.md` for project conventions, remote access, and release instructions.
 
+## Feature branch: non-Steam shortcuts (issue #23, PR #32)
+
+- Branch `feat/non-steam-library-discovery` from `2e6e990` adapts capsali's PR #32 onto the v4.2.1 baseline without bumping the version or restoring older docs.
+- Backend reads `userdata/*/config/shortcuts.vdf` from Linux and Windows Steam roots via `_get_steam_roots`, parses binary VDF with bounds and nesting limits, maps signed IDs to unsigned non-Steam IDs, cleans search names, and marks launcher/app shortcuts.
+- Frontend adds opt-in `Include non-Steam shortcuts` and `Skip launcher and app shortcuts` toggles (both on by default), merges eligible shortcuts into library/auto-assign, and preserves the existing assignment skip guards.
+- Tests: `tests/test_non_steam_shortcuts.py` covers parsing, malformed/truncated bounds, nesting, discovery, Linux/Windows roots, and callable output; `tests/non-steam-shortcuts.mjs` covers frontend defaults, persistence, filtering, search names, skip guards, and UI wiring with mocks only (no music fetched).
+- Verified locally: `npm run build` passed; `tsc --noEmit --skipLibCheck` passed (plain `tsc --noEmit` hits the preexisting missing `react-router` type in `@decky/api`, also present on main); all JS tests passed; Python tests passed except the preexisting `tests/assignment-dates.py` failure documented above.
+- Outstanding: live Deck shortcut discovery and real auto-download behavior were not tested on a device; no device deployment or GitHub push was done.
+
 ## Released and verified
 
 - [v4.2.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.1) is the latest stable release. `main` and tag `v4.2.1` were pushed at `2032e13`. Install asset and local repo-root archive: `ThemeDeck-v4.2.1.zip`. Previous v4.2.0 added assigned-song ZIP backups.
