@@ -13,7 +13,7 @@ Owner requested pause. Do not resume implementation/testing/deploy/GitHub action
 - Feature-specific limits: #48 Store cross-origin media visibility unverified (no live test); #21 needs reporter reproduction though guard added; #19 local test is static/mocked timing only; #15 Navidrome remains incomplete; #17 backend player unsupported/documented; #51 needs live v5 host verification; >100% volume boost intentionally deferred.
 
 ### Navidrome #15 partial (not complete, not integrated)
-- Worktree `themedeck-navidrome`, branch `feat/navidrome-library` from `2e6e990`; **uncommitted `main.py` only** with ~134 lines partial helpers (URL validation, constants, credential/HTTP groundwork). No frontend/UI/tests/commit/build result yet. Worker stopped/pausing; preserve this file. Lead must inspect/continue or relaunch bounded Navidrome implementation after resume; do not overwrite partial work.
+- Worktree `themedeck-navidrome`, branch `feat/navidrome-library` from `2e6e990`; **uncommitted `main.py` only** with 134 lines partial helpers (imports; `NAVIDROME_*` constants; `_is_local_or_lan_host`, `normalize_navidrome_base_url`, `_same_url_origin`, `_NavidromeSameOriginRedirectHandler`). No `src/navidrome.tsx`, callables, persistence, tests, README, build or checks run. Worker stopped; preserve this file. Lead must inspect/continue or relaunch after resume; do not overwrite partial work.
 - Generic non-YouTube links partial of #15 is complete in branch/PR #62.
 
 ### Device status
