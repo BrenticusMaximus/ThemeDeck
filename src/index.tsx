@@ -58,6 +58,7 @@ import { spectrumHeights, smoothHeights } from "./visualizer";
 import { BUILD_ID, BUILD_LABEL } from "./build-info";
 import { getErrorMessage } from "./error-message";
 import { SongStorage, DeleteAssignedSong } from "./song-storage";
+import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-preferences";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -7808,6 +7809,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
         const listing = await listDirectory(nextDir);
         setBrowser(listing);
         setCurrentDir(listing.path);
+        rememberMusicDirectory(listing.path);
       } catch (error) {
         console.error("[ThemeDeck] list directory failed", error);
       } finally {
@@ -7830,7 +7832,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       if (Array.isArray(roots?.shortcuts) && roots.shortcuts.length) {
         setDirectoryShortcuts(roots.shortcuts);
       }
-      await refreshDirectory(roots?.home || undefined);
+      await refreshDirectory(readLastMusicDirectory(roots?.home || undefined));
     };
     void initBrowser();
     return () => {
