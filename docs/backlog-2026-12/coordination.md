@@ -17,9 +17,9 @@ Resolve or document genuine blockers for every open issue. Read full discussions
 | Agent/session | Ownership | Status / next action |
 |---|---|---|
 | device-verifier / `ses_d3c3209adffeLgA4iohiRhS1xf` | `baseline.md`; device access released | Baseline backups and checksums verified; installed 4.1.0 loaded; sudo requires interactive authentication; no deploy |
-| worker / `ses_d3c31f220ffek9eDUwTyK5XmQ3` | Separate worktree `/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/themedeck-store`, branch `fix/store-routing-log-spam` | Inventory complete; implementing #50 and Store→Home routing portion of #13 with regression tests |
-| tester / `ses_d3c2f7185ffe4xEXoVsMAKq2HQ` | Read-only baseline review | Independently reproduced baseline tests; rollback corrections incorporated by lead; no device access |
-| Lead | Coordination, final review; separate `themedeck-skip` worktree | Implementing small #42 UI precision fix on `fix/quarter-second-start-skip`; backup/inventory complete |
+| worker / `ses_d3c31f220ffek9eDUwTyK5XmQ3` | `themedeck-shelves` worktree, `feat/deck-shelves-api-v5` | Store fix committed; implementing #51 against actual upstream v4/v5 contracts |
+| tester / `ses_d3c2f7185ffe4xEXoVsMAKq2HQ` | Read-only `themedeck-test-batch` at `1bbfe25` | Baseline review completed; first feature-verification response lacked evidence; one retry assigned for combined store/skip/menu tree |
+| Lead | Coordination, final review; disjoint worktrees | #42, #43 and remembered-folder portion of #13 committed; draft PR creation underway |
 
 ## Review policy
 
@@ -32,3 +32,17 @@ Independent tester checks exact resulting working tree or commit. Lead performs 
 - #15 authorized Navidrome library/auth/cache requirements: https://github.com/BrenticusMaximus/ThemeDeck/issues/15#issuecomment-8201259304
 - All requests warn against posting credentials/private data. No issues closed.
 - Tracker branch: `chore/backlog-2026-12-tracker`. Implementation worktrees branch from baseline rather than mixing documentation/unrelated untracked artifacts.
+
+## Implementation artifacts (not live-verified)
+
+Worktree parent: `/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/`.
+
+| Issues | Worktree / branch | Commit | Observed checks |
+|---|---|---|---|
+| #50, #13 routing | `themedeck-store` / `fix/store-routing-log-spam` | `760995f` | Worker: regression fails before fix; 7 JS scripts, build, typecheck pass; lead reviewed diff |
+| #42 | `themedeck-skip` / `fix/quarter-second-start-skip` | `493d582` | Lead: focused JS + Python persistence tests, build pass |
+| #43 | `themedeck-menu-label` / `ui/shorter-music-menu-label` | `7f949e6` | Lead: menu copy + beta-menu tests, build pass |
+| #13 remembered folder | `themedeck-folder` / `feat/remember-music-folder` | `66d9b23` | Lead: preference tests and build pass; independent check pending |
+| Combined first three | `themedeck-test-batch` / `test/backlog-first-batch` | `1bbfe25` | Independent verification pending; not deployed |
+
+No functional Deck verification or resolution claimed for these changes. #13 quick downloaded-track picker remains outstanding.

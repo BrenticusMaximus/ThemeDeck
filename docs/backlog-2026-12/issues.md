@@ -23,6 +23,17 @@ device changes were made for this inventory.
 
 ## Quick status table
 
+### Execution update (inventory below remains the original assessment)
+
+- #50 / #13 Store routing: draft PR [#52](https://github.com/BrenticusMaximus/ThemeDeck/pull/52), branch tip `c30938b`. Lead corrected ThemeDeck's own `/themedeck/store` route precedence after review; regression covered.
+- #42: draft PR [#53](https://github.com/BrenticusMaximus/ThemeDeck/pull/53), `493d582`.
+- #43: draft PR [#54](https://github.com/BrenticusMaximus/ThemeDeck/pull/54), `7f949e6`.
+- #13 remembered local folder: draft PR [#55](https://github.com/BrenticusMaximus/ThemeDeck/pull/55), `66d9b23`. Quick downloaded-track picker remains outstanding.
+- #51: implementation `79b531b` on `feat/deck-shelves-api-v5`, contract tests/build/typecheck reported passing; independent check pending.
+- #38/#40: worker implementing backward-compatible volume-mode/scope controls. Above-100% amplification is not included.
+- #21/#19/#15: targeted questions posted to reporters (links in coordination ledger); no responses verified yet.
+- No issue is closed or declared fully resolved. No new feature has live verification yet. Combined candidate `dbca2be` passed lead-run build/typecheck, 9 JS scripts and 8/9 Python scripts (only known assignment-date failure). Device agent preparing staging, not installing.
+
 Legend: **Missing** = no matching implementation found; **Partial** = some
 related behavior exists but the reported gap remains; **Decision** = product/
 owner decision needed before coding; **Blocked (reporter)** = needs concrete
