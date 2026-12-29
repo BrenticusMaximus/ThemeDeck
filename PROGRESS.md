@@ -2,6 +2,16 @@
 
 Read `AGENTS.md` and this file first. Owner requested a second pause. Do not resume implementation, testing, deployment or GitHub mutations until asked. Orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees.
 
+## Active resume — all tests/fixes (2026-12-29)
+
+Owner resumed with all prior testing/fixes requested; orchestrator and subagents remain GPT-6.1 Sol Low / DeepSeek V4.1 Flash 1214. All prior pause details below remain reference unless superseded.
+
+- Loop overflow repaired at **`d2ed8e3`** on `feat/playlist-loop-points` (validates max 24h/pre/post-quantization finite range); worker reports full branch checks pass except known assignment-date failure. Independent loop tester rechecking exact commit, evidence `docs/backlog-2026-12/loop-verification.md`.
+- New guards branch `fix/launch-stop-and-assignment-guards` at **`9be0a4d`** in `themedeck-guards` worktree, local only: launch detection poll 500ms + immediate no-fade stop for #19; optional backend `skip_if_existing` atomic guard for #21 bulk auto-download prevents existing/late manual assignment being replaced/appended; regression Python/JS tests added, focused tests/build/typecheck passed. Not pushed/deployed; full branch test result pending.
+- Navidrome #15 assigned to worker `ses_d3c113ef3ffe7Oh4s4e0L9snKG` in `themedeck-navidrome` worktree branch `feat/navidrome-library` (baseline `2e6e990`): safe Subsonic config/backend search/cache/assignment and UI, mocked tests, no external music/credentials. Pending.
+- SSH control socket still absent at start of this resume; owner not yet reconnected. No live install/test. Prior staged candidate `dbca2be` remains unexecuted/unverified.
+- All prior draft PRs #52–#59 still open, none merged/closed/released. #15/#19/#21/#51 reporter comments still no replies (checked before guards work). Loop local-only remains not published.
+
 ## Latest pause checkpoint (authoritative over historical sections below)
 
 - Main tracker branch `chore/backlog-2026-12-tracker`; previous checkpoint commit `964eba2`; this pause documentation committed afterward.
