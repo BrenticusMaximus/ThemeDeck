@@ -4600,6 +4600,7 @@ const clamp = (value: number, min = 0, max = 1) =>
   Math.min(max, Math.max(min, value));
 
 const LOOP_POINT_PRECISION = 0.25;
+const MAX_LOOP_POINT_SECONDS = 24 * 60 * 60;
 const LOOP_POINT_TICK_MS = 50;
 
 type LoopPointInterval = { loopStart: number; loopEnd: number };
@@ -4617,11 +4618,21 @@ const normalizeLoopPoints = (
   if (loopStart < 0 || loopEnd < 0) {
     return null;
   }
+  if (loopStart > MAX_LOOP_POINT_SECONDS || loopEnd > MAX_LOOP_POINT_SECONDS) {
+    return null;
+  }
   const start =
     Math.floor(loopStart / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION;
   const end =
     Math.floor(loopEnd / LOOP_POINT_PRECISION + 0.5) * LOOP_POINT_PRECISION;
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start < 0 ||
+    end <= start ||
+    start > MAX_LOOP_POINT_SECONDS ||
+    end > MAX_LOOP_POINT_SECONDS
+  ) {
     return null;
   }
   return { loopStart: start, loopEnd: end };
