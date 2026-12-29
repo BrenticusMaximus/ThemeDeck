@@ -7982,10 +7982,11 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     } catch (error) {
       console.error("[ThemeDeck] youtube download failed", error);
       const message = getErrorMessage(error, "Unknown download error");
-      setYoutubeError(`Download failed: ${message}`);
+      const sourceLabel = result.id === "direct-media-url" ? "Media" : "YouTube";
+      setYoutubeError(`${sourceLabel} download failed: ${message}`);
       toaster.toast({
         title: "ThemeDeck",
-        body: `YouTube download failed: ${message}`,
+        body: `${sourceLabel} download failed: ${message}`,
       });
     } finally {
       setDownloadingVideoId(null);

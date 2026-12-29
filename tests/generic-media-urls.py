@@ -27,16 +27,45 @@ async def check():
         plugin._downloads_dir.mkdir()
         plugin._tracks = {}
 
-        assert plugin._normalize_download_url("https://bandcamp.com/album/theme").endswith("/theme")
-        assert plugin._normalize_download_url("https://www.youtube.com/watch?v=abc").startswith("https://")
+        with patch.object(module.socket, "getaddrinfo", return_value=[
+            (module.socket.AF_INET, module.socket.SOCK_STREAM, 6, "", ("8.8.8.8", 0)),
+        ]):
+            assert plugin._normalize_download_url("https://bandcamp.com/album/theme").endswith("/theme")
+        with patch.object(module.socket, "getaddrinfo", return_value=[
+            (module.socket.AF_INET, module.socket.SOCK_STREAM, 6, "", ("8.8.8.8", 0)),
+        ]):
+            assert plugin._normalize_download_url("https://www.youtube.com/watch?v=abc").startswith("https://")
         for bad in ["file:///etc/passwd", "ftp://example.com/a", "http://localhost/a",
-                    "http://127.0.0.1/a", "http://[::1]/a", "https://user:pass@example.com/a"]:
+                    "http://127.0.0.1/a", "http://[::1]/a", "https://user:pass@example.com/a",
+                    "file://youtube.com/etc/passwd", "ftp://www.youtube.com/watch?v=x",
+                    "gopher://youtube.com/x", "//youtube.com/watch?v=x", "http://127.1/a",
+                    "http://2130706433/a", "http://0x7f000001/a", "http://0177.0.0.1/a",
+                    "http://speaker.local/a", "http://localhost.localdomain/a",
+                    "http://metadata.google.internal/a", "http://100.64.0.1/a"]:
             try:
                 plugin._normalize_download_url(bad)
             except ValueError:
                 pass
             else:
                 raise AssertionError(f"should reject {bad}")
+        with patch.object(module.socket, "getaddrinfo", return_value=[
+            (module.socket.AF_INET, module.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0)),
+        ]):
+            try:
+                plugin._normalize_download_url("http://127.0.0.1.nip.io/a")
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("DNS resolving to loopback must be rejected")
+        with patch.object(module.socket, "getaddrinfo", side_effect=OSError("offline")):
+            try:
+                plugin._normalize_download_url("https://bandcamp.com/a")
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("unresolvable host must be rejected safely")
+        assert plugin._extract_youtube_video_id("https://bandcamp.com/track?v=abc") != "abc"
+        assert plugin._extract_youtube_video_id("https://bandcamp.com/1") != plugin._extract_youtube_video_id("https://bandcamp.com/2")
         assert plugin._media_format_selector("https://www.youtube.com/watch?v=abc") == "bestaudio[ext=m4a]"
         assert "bestaudio[ext=mp3]" in plugin._media_format_selector("https://bandcamp.com/album/theme")
 
