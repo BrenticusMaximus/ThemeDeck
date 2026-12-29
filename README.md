@@ -27,6 +27,22 @@ Use **Install YouTube support**, **Set up YouTube support**, or **Update YouTube
 
 If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on the same device, then enable **Use Firefox cookies for YouTube** in ThemeDeck. This option is off by default and does not modify your global downloader configuration. YouTube can still reject individual videos.
 
+### Use a Navidrome or Subsonic music library
+
+1. In the game, ambient, or Store music chooser, open **Navidrome settings**.
+2. Enter your server URL, username, and password, then select **Connect & save**. Use **Test connection** to check the saved login, or **Disconnect & remove credentials** to clear it.
+3. Once connected, search for a song, artist, or album. Results show the title, artist, album, and duration. Select **Download** or **Download & Add** to save the song locally and add it to the current playlist without replacing existing songs or playback settings. **Load more results** fetches the next page.
+
+**Setup and security**
+- ThemeDeck uses the Subsonic API with token authentication. It defaults to HTTPS and verifies TLS certificates. Unencrypted HTTP is allowed for localhost/LAN servers with a warning, and for other servers only when you explicitly enable **Allow insecure HTTP**.
+- Credentials are stored only in ThemeDeck's settings file (`navidrome.json`, mode `600`) on the device. The password is never sent to browser storage, returned in status responses, included in backups, or written to diagnostics and logs. Each request derives a fresh salted token from the saved password.
+- Requests are limited to the configured server, with a same-origin redirect policy, timeouts, bounded response sizes, and audio content-type/extension checks. ThemeDeck does not fetch arbitrary URLs.
+
+**Cache and limits**
+- Downloaded songs are cached under ThemeDeck's downloads folder in `downloads/navidrome/`. The path is deterministic for the server URL and song ID, so the same song is reused instead of downloaded again, while different IDs and servers do not overwrite each other. Cached downloads appear in **Song storage** and are removed with the usual unused-file cleanup.
+- Search supports paging up to 50 songs per request (the UI requests 20 per page). Downloads are capped at 512 MiB per file with a 120-second transfer timeout and 20-second search request timeout.
+- This integration is specifically for Navidrome/Subsonic libraries, not a general-purpose web downloader. Live-server behavior can vary by Navidrome/Subsonic version; test with your own server.
+
 ## Build and adjust playlists
 
 - **Add, reorder, or remove songs.** Games, global ambient music, and Store music each support playlists with no fixed song limit. Use the arrows beside a song to change its position. Removing an assignment keeps its file.

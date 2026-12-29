@@ -70,6 +70,7 @@ import {
 import { SongStorage, DeleteAssignedSong } from "./song-storage";
 import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-preferences";
 import { DownloadedMusicPicker } from "./downloaded-music-picker";
+import { NavidromeMusic } from "./navidrome";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -83,6 +84,7 @@ type BackendTrack = {
   loop_start?: number;
   loop_end?: number;
   youtube_id?: string;
+  navidrome_id?: string;
 };
 
 type RawTrackMap = Record<string, BackendTrack>;
@@ -98,6 +100,7 @@ type GameTrack = {
   loopStart?: number;
   loopEnd?: number;
   youtubeId?: string;
+  navidromeId?: string;
   resumeTime?: number;
 };
 
@@ -198,6 +201,7 @@ type GlobalTrack = {
   loop: boolean;
   loopStart?: number;
   loopEnd?: number;
+  navidromeId?: string;
 };
 type StoreTrack = GlobalTrack;
 type AmbientInterruptionMode = "stop" | "pause" | "mute";
@@ -4894,6 +4898,7 @@ const normalizeGlobalTrack = (
     loop: raw.loop !== false,
     loopStart: loopPoints?.loopStart,
     loopEnd: loopPoints?.loopEnd,
+    navidromeId: typeof raw.navidrome_id === "string" ? raw.navidrome_id : undefined,
   };
 };
 
@@ -4913,7 +4918,7 @@ const normalizeTracks = (raw: RawTrackMap | null | undefined, updateShelves = tr
     const loopPoints = normalizeLoopPoints(track.loop_start, track.loop_end);
     normalized[appId] = {
       appId,
-      additionalTracks: (track.additional_tracks ?? []).map(item => ({...normalizeGlobalTrack(item)!, additionalTracks: undefined, appId, youtubeId: item.youtube_id})),
+      additionalTracks: (track.additional_tracks ?? []).map(item => ({...normalizeGlobalTrack(item)!, additionalTracks: undefined, appId, youtubeId: item.youtube_id, navidromeId: item.navidrome_id})),
       path: track.path,
       filename:
         track.filename ||
@@ -4929,6 +4934,7 @@ const normalizeTracks = (raw: RawTrackMap | null | undefined, updateShelves = tr
       loopStart: loopPoints?.loopStart,
       loopEnd: loopPoints?.loopEnd,
       youtubeId: typeof track.youtube_id === "string" ? track.youtube_id : undefined,
+      navidromeId: typeof track.navidrome_id === "string" ? track.navidrome_id : undefined,
     };
   }
 
@@ -9266,6 +9272,13 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
     }
     return ids;
   }, [track]);
+  const assignedNavidromeIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of [track, ...(track?.additionalTracks ?? [])]) {
+      if (item?.navidromeId) ids.add(item.navidromeId);
+    }
+    return ids;
+  }, [track]);
   const [previewLoadingVideoId, setPreviewLoadingVideoId] = useState<string | null>(
     null
   );
@@ -10400,6 +10413,24 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
           </PanelSectionRow>
         </PanelSection>
 
+        <NavidromeMusic
+          key={`${scope ?? "game"}-${appId}`}
+          appId={appId}
+          selectionName={selectionName}
+          Button={ControllerButton}
+          onCancel={navigateBack}
+          hasExistingTrack={Boolean(track)}
+          assignedSongIds={Array.from(assignedNavidromeIds)}
+          onAssigned={(response) => {
+            setTrack(normalizeSelection(response?.tracks));
+            window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
+            void loadTrack();
+            toaster.toast({
+              title: "ThemeDeck",
+              body: `Added "${response?.filename || "Navidrome song"}" for ${selectionName}. Existing songs kept.`,
+            });
+          }}
+        />
         <AssignedPlaylist
           track={track}
           scope={assignmentKey}
