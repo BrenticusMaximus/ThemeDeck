@@ -5,7 +5,7 @@ Read `AGENTS.md` and this file first. Owner requested a second pause. Do not res
 ## RESUMED — Navidrome backend + integration completion (2026-12-29)
 
 - Owner resumed again and recreated SSH control socket (`Master running pid60503`, CEF targets available). Direct lead check confirms installed still baseline 4.1.0 frontend `4d979a55…66e0`, `main.py a2f82898…5942`, loader active, baseline backup and old dbca2be stage present; no device writes yet.
-- Navidrome worker `ses_d3c113ef3ffe7Oh4s4e0L9snKG` resumed with narrowed BACKEND-ONLY scope in `themedeck-navidrome` (existing partial main.py preserved). Needs backend callables/settings/auth/search/download/assign, tests, focused commit; frontend remains next.
+- Navidrome backend completed at **`61ad24e`** in `themedeck-navidrome` `feat/navidrome-library`: `main.py` + `tests/navidrome.py`; backend callables/settings/auth/search/download/assign implemented, Python syntax/tests pass (only baseline assignment-dates failure in all Python). Frontend UI/types/JS tests/README assigned to same worker next in same worktree; integration not yet updated.
 - Integration branch `themedeck-integration` advanced to **`d5ab67c`** (generic format README fix after review); generic branch PR #62 updated via `b9ded00`. Independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9` resumed bounded integration interaction review writing `docs/backlog-2026-12/integration-review.md`. No live/install.
 ## PAUSED AGAIN — checkpoint after all-features resume
 
