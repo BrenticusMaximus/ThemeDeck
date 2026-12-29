@@ -440,7 +440,7 @@ const searchYouTube = callable<
   YouTubeSearchResponse
 >("search_youtube");
 const downloadYouTubeAudio = callable<
-  [appId: number, videoUrl: string],
+  [appId: number, videoUrl: string, skipIfExisting?: boolean],
   YouTubeDownloadResponse
 >("download_youtube_audio");
 const getYouTubePreviewStream = callable<
@@ -562,7 +562,7 @@ const UI_MODE_GAMEPAD = 4;
 const UI_MODE_DESKTOP = 7;
 const UI_MODE_POLL_MS = 2000;
 const UI_MODE_CACHE_MS = 1000;
-const RUNNING_APP_POLL_MS = 1250;
+const RUNNING_APP_POLL_MS = 500;
 const LAUNCH_FINISH_FALLBACK_MS = 8000;
 // Decky's @decky/api executeInTab accepts a tab name but has no API to list
 // live CEF targets. Legacy names such as SP/Steam/MainMenu/Library no longer
@@ -3245,7 +3245,8 @@ const setRunningGameAppId = (next: number | null) => {
     if (playbackState.appId === GLOBAL_AMBIENT_APP_ID) {
       captureGlobalAmbientResumeSnapshot();
     }
-    stopPlayback(true, "setRunningGameAppId");
+    // Launch stop must not trail a fast-loading game by a fade interval.
+    stopPlayback(false, "setRunningGameAppId");
   }
   scheduleAutoPlaybackFromContext();
 };
@@ -7643,12 +7644,26 @@ const Content = () => {
         }));
 
         try {
-          const response = await downloadYouTubeAudio(game.appid, result.webpage_url);
+          const response = await downloadYouTubeAudio(game.appid, result.webpage_url, true);
           const normalized = normalizeTracks(response?.tracks);
           latestTracks = normalized;
           setTracks(normalized);
           latestTracksForAutoPlay = normalized;
           window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
+          if ((response as any)?.skipped) {
+            // Another action assigned this game while bulk work was running.
+            completed += 1;
+            skipped += 1;
+            assignedCurrentGame = true;
+            setBulkAssign((prev) => ({
+              ...prev,
+              completed,
+              skipped,
+              currentGame: gameName,
+              message: `Skipped ${gameName} (already assigned).`,
+            }));
+            break;
+          }
           assigned += 1;
           completed += 1;
           assignedCurrentGame = true;

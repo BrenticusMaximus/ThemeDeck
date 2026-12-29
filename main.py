@@ -1439,21 +1439,46 @@ class Plugin:
         return payload
 
     async def download_youtube_audio(
-        self, app_id: int, video_url: str
+        self, app_id: int, video_url: str, skip_if_existing: bool = False
     ) -> dict[str, Any]:
         async with self._storage_lock:
-            return await self._download_youtube_audio(app_id, video_url)
+            return await self._download_youtube_audio(
+                app_id, video_url, bool(skip_if_existing)
+            )
+
+    def _assignment_has_existing_track(self, key: str) -> bool:
+        root = self._tracks.get(key)
+        if not isinstance(root, dict) or not root.get("path"):
+            return False
+        return bool(root.get("path")) or bool(root.get("additional_tracks"))
+
+    def _discard_unreferenced_download(self, path: Path) -> None:
+        """Remove a freshly fetched auto-download file if it was not assigned."""
+        try:
+            resolved = path.expanduser().resolve()
+            if not resolved.is_file() or not resolved.is_relative_to(self._downloads_dir.resolve()):
+                return
+            for track in self._tracks.values():
+                for item in self._playlist_entries(track):
+                    if Path(item["path"]).expanduser().resolve() == resolved:
+                        return
+            resolved.unlink()
+        except (OSError, ValueError):
+            pass
 
     async def _download_youtube_audio(
-        self, app_id: int, video_url: str
+        self, app_id: int, video_url: str, skip_if_existing: bool = False
     ) -> dict[str, Any]:
         if app_id <= 0 and app_id not in (-1, -2):
             raise ValueError("Invalid app id")
 
-        yt_dlp = await self._require_yt_dlp_invocation()
         normalized_url = self._normalize_youtube_url(video_url)
         video_id = self._extract_youtube_video_id(normalized_url)
         key = self._global_track_key if app_id == -1 else self._store_track_key if app_id == -2 else str(app_id)
+        if skip_if_existing and self._assignment_has_existing_track(key):
+            self._log_info(f"youtube auto download skipped existing assignment app={app_id}")
+            return {"tracks": self._tracks, "path": "", "filename": "", "skipped": True}
+        yt_dlp = await self._require_yt_dlp_invocation()
         app_download_dir = self._downloads_dir / ("global" if app_id == -1 else "store" if app_id == -2 else str(app_id))
         app_download_dir.mkdir(parents=True, exist_ok=True)
         self._log_info(
@@ -1498,6 +1523,13 @@ class Plugin:
             downloaded_path = self._find_latest_audio_file(app_download_dir)
         if not downloaded_path:
             raise RuntimeError("Download completed but no audio file was found")
+
+        # A manual assignment may arrive while the download is running. Never
+        # let bulk auto-assignment append a second song over that choice.
+        if skip_if_existing and self._assignment_has_existing_track(key):
+            self._discard_unreferenced_download(downloaded_path)
+            self._log_info(f"youtube auto download skipped late assignment app={app_id}")
+            return {"tracks": self._tracks, "path": "", "filename": "", "skipped": True}
 
         if app_id == -1:
             await self.set_global_track(str(downloaded_path), downloaded_path.name)
