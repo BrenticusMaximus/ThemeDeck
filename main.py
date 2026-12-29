@@ -4,12 +4,15 @@ import asyncio
 import base64
 import hashlib
 import html as html_lib
+import ipaddress
 import json
 import math
 import os
 import platform
 import re
+import secrets
 import shutil
+import socket
 import ssl
 import sys
 import subprocess
@@ -47,6 +50,141 @@ DENO_RELEASE_ASSETS = {
     ("windows", "amd64"): "deno-x86_64-pc-windows-msvc.zip",
     ("windows", "x86_64"): "deno-x86_64-pc-windows-msvc.zip",
 }
+NAVIDROME_API_VERSION = "1.16.1"
+NAVIDROME_CLIENT = "ThemeDeck"
+NAVIDROME_MAX_JSON_BYTES = 2 * 1024 * 1024
+NAVIDROME_MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+NAVIDROME_HTTP_WARNING = (
+    "Security warning: this server uses unencrypted HTTP. Credentials and music "
+    "are sent without TLS protection. Use HTTPS when possible."
+)
+NAVIDROME_AUDIO_CONTENT_TYPES = {
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/mpeg3": "mp3",
+    "audio/x-mpeg": "mp3",
+    "audio/mp4": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/m4a": "m4a",
+    "audio/aac": "aac",
+    "audio/aacp": "aac",
+    "audio/flac": "flac",
+    "audio/x-flac": "flac",
+    "audio/ogg": "ogg",
+    "application/ogg": "ogg",
+    "audio/vorbis": "ogg",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/wave": "wav",
+}
+
+
+def _is_local_or_lan_host(hostname: str) -> bool:
+    host = (hostname or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return bool(
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+    )
+
+
+def normalize_navidrome_base_url(
+    value: str, allow_insecure_http: bool = False
+) -> dict[str, Any]:
+    raw = (value or "").strip()
+    if not raw:
+        raise ValueError("Navidrome server URL is required")
+    if len(raw) > 2048:
+        raise ValueError("Navidrome server URL is too long")
+    if any(ord(char) < 32 or char in "\r\n\t" for char in raw):
+        raise ValueError("Navidrome server URL contains invalid characters")
+    if any(char.isspace() for char in raw):
+        raise ValueError("Navidrome server URL cannot contain spaces")
+    if "?" in raw or "#" in raw:
+        raise ValueError("Navidrome server URL must not include a query or fragment")
+    if "\\" in raw:
+        raise ValueError("Navidrome server URL contains invalid characters")
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    parsed = urllib.parse.urlsplit(raw)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError("Navidrome server URL must start with http:// or https://")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise ValueError("Navidrome server URL must not contain a username or password")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Navidrome server URL must not include a query or fragment")
+    hostname = parsed.hostname
+    if not hostname:
+        raise ValueError("Navidrome server URL requires a host name")
+    try:
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("Navidrome server URL has an invalid port") from error
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("Navidrome server URL has an invalid port")
+    path = parsed.path or ""
+    if path and not path.startswith("/"):
+        path = f"/{path}"
+    if any(part in {".", ".."} for part in path.split("/")):
+        raise ValueError("Navidrome server URL path is invalid")
+    path = path.rstrip("/")
+    host_for_netloc = f"[{hostname}]" if ":" in hostname else hostname
+    netloc = f"{host_for_netloc}:{port}" if port is not None else host_for_netloc
+    normalized = f"{scheme}://{netloc}{path}"
+    insecure_http = scheme == "http"
+    local_or_lan = _is_local_or_lan_host(hostname)
+    if insecure_http and not local_or_lan and not allow_insecure_http:
+        raise ValueError(
+            "Unencrypted HTTP is only allowed for localhost or LAN servers "
+            "unless insecure HTTP is explicitly enabled"
+        )
+    return {
+        "url": normalized,
+        "scheme": scheme,
+        "hostname": hostname,
+        "insecure_http": insecure_http,
+        "local_or_lan": local_or_lan,
+        "allow_insecure_http": bool(allow_insecure_http),
+        "http_warning": NAVIDROME_HTTP_WARNING if insecure_http else "",
+    }
+
+
+def _same_url_origin(summary: urllib.parse.SplitResult, base: urllib.parse.SplitResult) -> bool:
+    def origin(parts: urllib.parse.SplitResult) -> tuple[str, str, int | None]:
+        scheme = (parts.scheme or "").lower()
+        default_port = 443 if scheme == "https" else 80 if scheme == "http" else None
+        try:
+            port = parts.port
+        except ValueError:
+            port = None
+        return (scheme, (parts.hostname or "").lower(), port if port is not None else default_port)
+    return origin(summary) == origin(base)
+
+
+class _NavidromeSameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to the configured origin; never to arbitrary hosts."""
+
+    def __init__(self, base_url: str) -> None:
+        super().__init__()
+        self._base = urllib.parse.urlsplit(base_url)
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        try:
+            target = urllib.parse.urlsplit(newurl)
+        except ValueError as error:
+            raise urllib.error.URLError("Navidrome redirect URL is invalid") from error
+        if not _same_url_origin(target, self._base):
+            raise urllib.error.URLError("Navidrome redirect to a different server was blocked")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def clamp(value: float, minimum: float = 0.0, maximum: float = 1.0) -> float:
@@ -69,6 +207,9 @@ class Plugin:
         self._youtube_support_settings_file = (
             self._settings_dir / "youtube-support.json"
         )
+        self._navidrome_settings_file = self._settings_dir / "navidrome.json"
+        self._navidrome_config: dict[str, Any] | None = None
+        self._navidrome_connected = False
         self._is_windows = os.name == "nt"
         executable_suffix = ".exe" if self._is_windows else ""
         self._bin_dir = self._settings_dir / "bin"
@@ -99,6 +240,7 @@ class Plugin:
         self._preview_dir.mkdir(parents=True, exist_ok=True)
         self._load_tracks()
         self._load_youtube_support_settings()
+        self._load_navidrome_settings()
         self._log_info("ThemeDeck backend ready")
 
     async def _unload(self) -> None:
@@ -1235,6 +1377,789 @@ class Plugin:
             "filename": downloaded_path.name,
         }
 
+    def _load_navidrome_settings(self) -> None:
+        self._navidrome_config = None
+        self._navidrome_connected = False
+        if not self._navidrome_settings_file.exists():
+            return
+        try:
+            try:
+                os.chmod(self._navidrome_settings_file, 0o600)
+            except OSError:
+                pass
+            with self._navidrome_settings_file.open("r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            if not isinstance(data, dict):
+                raise ValueError("settings root must be an object")
+            allow_insecure = data.get("allow_insecure_http") is True
+            info = normalize_navidrome_base_url(str(data.get("url") or ""), allow_insecure)
+            username = str(data.get("username") or "").strip()
+            password = data.get("password")
+            if not username or len(username) > 256:
+                raise ValueError("username is missing")
+            if not isinstance(password, str) or not password or len(password) > 4096:
+                raise ValueError("password is missing")
+            self._navidrome_config = {
+                "url": info["url"],
+                "scheme": info["scheme"],
+                "hostname": info["hostname"],
+                "username": username,
+                "password": password,
+                "allow_insecure_http": allow_insecure,
+                "insecure_http": info["insecure_http"],
+                "http_warning": info["http_warning"],
+            }
+        except Exception:
+            # Never log file contents, URLs with credentials, or passwords.
+            self._log_warning(
+                "Navidrome settings could not be loaded; reconfigure or clear navidrome.json"
+            )
+            self._navidrome_config = None
+
+    def _save_navidrome_settings(self, config: dict[str, Any]) -> None:
+        self._settings_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "url": config["url"],
+            "username": config["username"],
+            "password": config["password"],
+            "allow_insecure_http": bool(config.get("allow_insecure_http")),
+        }
+        fd, temp_name = tempfile.mkstemp(
+            prefix="navidrome-", suffix=".tmp", dir=str(self._settings_dir)
+        )
+        try:
+            if hasattr(os, "fchmod"):
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    pass
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.chmod(temp_name, 0o600)
+            except OSError:
+                pass
+            os.replace(temp_name, self._navidrome_settings_file)
+            try:
+                os.chmod(self._navidrome_settings_file, 0o600)
+            except OSError:
+                pass
+        finally:
+            if os.path.exists(temp_name):
+                try:
+                    os.unlink(temp_name)
+                except OSError:
+                    pass
+
+    def _navidrome_status(self, connected: bool | None = None) -> dict[str, Any]:
+        config = self._navidrome_config
+        if not config:
+            return {
+                "configured": False,
+                "url": "",
+                "username": "",
+                "insecure_http": False,
+                "http_warning": "",
+                "connected": False,
+            }
+        return {
+            "configured": True,
+            "url": config["url"],
+            "username": config["username"],
+            "insecure_http": bool(config.get("insecure_http")),
+            "http_warning": str(config.get("http_warning") or ""),
+            "connected": self._navidrome_connected if connected is None else bool(connected),
+        }
+
+    async def get_navidrome_status(self) -> dict[str, Any]:
+        return self._navidrome_status()
+
+    async def configure_navidrome(
+        self,
+        url: str,
+        username: str,
+        password: str,
+        allow_insecure_http: bool = False,
+    ) -> dict[str, Any]:
+        allow_insecure = allow_insecure_http is True
+        info = normalize_navidrome_base_url(url, allow_insecure)
+        clean_username = str(username or "").strip()
+        if not clean_username:
+            raise ValueError("Navidrome username is required")
+        if len(clean_username) > 256:
+            raise ValueError("Navidrome username is too long")
+        if not isinstance(password, str) or not password:
+            raise ValueError("Navidrome password is required")
+        if len(password) > 4096:
+            raise ValueError("Navidrome password is too long")
+        config = {
+            "url": info["url"],
+            "scheme": info["scheme"],
+            "hostname": info["hostname"],
+            "username": clean_username,
+            "password": password,
+            "allow_insecure_http": allow_insecure,
+            "insecure_http": info["insecure_http"],
+            "http_warning": info["http_warning"],
+        }
+        self._save_navidrome_settings(config)
+        self._navidrome_config = config
+        self._navidrome_connected = False
+        self._log_info(
+            f"Navidrome settings saved insecure_http={info['insecure_http']}"
+        )
+        return self._navidrome_status(False)
+
+    async def clear_navidrome_settings(self) -> dict[str, Any]:
+        self._navidrome_config = None
+        self._navidrome_connected = False
+        try:
+            path = self._navidrome_settings_file
+            if path.exists():
+                try:
+                    size = min(path.stat().st_size, 1024 * 1024)
+                    with path.open("wb") as handle:
+                        handle.write(b"\0" * size)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                except OSError:
+                    pass
+                path.unlink(missing_ok=True)
+        except OSError:
+            self._log_warning("Navidrome settings file could not be fully cleared")
+        self._log_info("Navidrome settings cleared")
+        return self._navidrome_status(False)
+
+    def _require_navidrome_config(self) -> dict[str, Any]:
+        if not self._navidrome_config:
+            raise RuntimeError(
+                "Navidrome is not configured. Open Navidrome settings and connect a server."
+            )
+        return self._navidrome_config
+
+    @staticmethod
+    def _navidrome_auth_params(
+        config: dict[str, Any], secrets_sink: list[str] | None = None
+    ) -> dict[str, str]:
+        salt = secrets.token_hex(8)
+        token = hashlib.md5((config["password"] + salt).encode("utf-8")).hexdigest()
+        if secrets_sink is not None:
+            secrets_sink.extend([token, salt])
+        return {
+            "u": config["username"],
+            "t": token,
+            "s": salt,
+            "v": NAVIDROME_API_VERSION,
+            "c": NAVIDROME_CLIENT,
+            "f": "json",
+        }
+
+    def _navidrome_opener(self, base_url: str) -> urllib.request.OpenerDirector:
+        # Default HTTPS handler keeps certificate verification enabled.
+        return urllib.request.build_opener(
+            _NavidromeSameOriginRedirectHandler(base_url)
+        )
+
+    @staticmethod
+    def _redact_navidrome_secret(message: str, secret: str, placeholder: str) -> str:
+        if not secret:
+            return message
+        variants = {secret}
+        if len(secret) >= 2:
+            variants.update({secret.upper(), secret.lower()})
+        encoded = urllib.parse.quote(secret, safe="")
+        variants.update(
+            {
+                encoded,
+                urllib.parse.quote_plus(secret),
+                urllib.parse.quote(secret, safe="/"),
+                urllib.parse.quote(encoded, safe=""),
+                urllib.parse.quote_plus(encoded),
+            }
+        )
+        for variant in sorted((value for value in variants if value), key=len, reverse=True):
+            if len(variant) >= 2:
+                message = message.replace(variant, placeholder)
+            else:
+                pattern = (
+                    r"(?<![A-Za-z0-9])"
+                    + re.escape(variant)
+                    + r"(?![A-Za-z0-9])"
+                )
+                message = re.sub(pattern, placeholder, message)
+        if any(char.isspace() for char in secret):
+            parts = [part for part in secret.split() if part]
+            if len(parts) >= 2:
+                pattern = r"\s+".join(re.escape(part) for part in parts)
+                message = re.sub(pattern, placeholder, message)
+            elif len(parts) == 1:
+                part = parts[0]
+                if len(part) >= 2:
+                    message = message.replace(part, placeholder)
+                else:
+                    pattern = (
+                        r"(?<![A-Za-z0-9])"
+                        + re.escape(part)
+                        + r"(?![A-Za-z0-9])"
+                    )
+                    message = re.sub(pattern, placeholder, message)
+        return message
+
+    @staticmethod
+    def _sanitize_navidrome_message(
+        text: Any,
+        config: dict[str, Any] | None = None,
+        secrets_list: list[str] | None = None,
+    ) -> str:
+        placeholder = "\x00THEMEDECK_REDACTED\x00"
+        message = str(text or "")
+        secret_values: list[str] = []
+        if config:
+            password = str(config.get("password") or "")
+            if password:
+                secret_values.append(password)
+        if secrets_list:
+            secret_values.extend(str(item) for item in secrets_list if item)
+        for secret in sorted(set(secret_values), key=len, reverse=True):
+            message = Plugin._redact_navidrome_secret(message, secret, placeholder)
+
+        # Query strings, including percent-encoded forms.
+        message = re.sub(
+            r"(?i)((?:\?|&|%3[fF]|%26)(?:t|s|p|u|token|password|salt)(?:=|%3[dD]))(?:(?!%26)[^&\s])*",
+            lambda match: match.group(1) + placeholder,
+            message,
+        )
+        # Key/value and JSON-style fields.
+        message = re.sub(
+            r"(?i)([\"']?(?:t|s|p|u|token|password|salt)[\"']?\s*(?:[:=]|is\b)\s*[\"']?)([^\"'&\s,;}\]]+)",
+            lambda match: match.group(1) + placeholder,
+            message,
+        )
+        # Unlabelled/raw token or salt echoes after the word token/salt.
+        stopwords = {
+            "auth", "authentication", "expired", "invalid", "is", "missing",
+            "not", "required", "support", "supported", "type", "unsupported", "was",
+        }
+
+        def redact_context(match: re.Match[str]) -> str:
+            label = match.group(1)
+            value = match.group(3)
+            if value.lower().rstrip(".,:;!?)]}") in stopwords:
+                return match.group(0)
+            return f"{label} {placeholder}"
+
+        message = re.sub(
+            r"(?i)\b(token|salt)\b\s*(?:(?:is|was)\b\s*|[:=]\s*)?([\"']?)([^\s\"',;&}\]]+)\2",
+            redact_context,
+            message,
+        )
+        message = re.sub(r"(?i)(https?://)[^/\s@]+@", r"\1[redacted]@", message)
+        message = " ".join(message.split())
+        message = message.replace(placeholder, "[redacted]")
+        return message[:300]
+
+    @classmethod
+    def _navidrome_safe_error(
+        cls,
+        error: Exception,
+        config: dict[str, Any] | None = None,
+        secrets_list: list[str] | None = None,
+    ) -> str:
+        if isinstance(error, urllib.error.HTTPError):
+            detail = ""
+            code = None
+            try:
+                raw = error.read(8192)
+                parsed = json.loads(raw.decode("utf-8", errors="replace"))
+                body = parsed.get("subsonic-response") if isinstance(parsed, dict) else None
+                err = body.get("error") if isinstance(body, dict) else None
+                if isinstance(err, dict):
+                    code = err.get("code")
+                    detail = str(err.get("message") or "")
+                elif isinstance(body, dict) and body.get("status") == "failed":
+                    detail = ""
+            except Exception:
+                pass
+            if error.code in (401, 403):
+                message = f"Navidrome authentication or access failed (HTTP {error.code})"
+            else:
+                message = f"Navidrome server returned HTTP {error.code}"
+            if code in (40, 41, 42, 44):
+                return cls._sanitize_navidrome_message(
+                    cls._navidrome_auth_error_message(code, detail),
+                    config,
+                    secrets_list,
+                )
+            if detail:
+                message = f"{message}: {detail}"
+            return cls._sanitize_navidrome_message(message, config, secrets_list)
+        if isinstance(error, urllib.error.URLError):
+            reason = error.reason
+            text = str(reason)
+            lowered = text.lower()
+            if isinstance(reason, ssl.SSLError) or "certificate_verify_failed" in lowered or "certificate verify failed" in lowered:
+                message = "Navidrome TLS certificate verification failed"
+            elif isinstance(reason, (socket.timeout, TimeoutError)):
+                message = "Navidrome request timed out"
+            elif "redirect" in lowered:
+                message = text
+            else:
+                message = f"Could not reach Navidrome server: {text}"
+            return cls._sanitize_navidrome_message(message, config, secrets_list)
+        if isinstance(error, (socket.timeout, TimeoutError)):
+            return "Navidrome request timed out"
+        if isinstance(error, ssl.SSLError):
+            return "Navidrome TLS connection failed"
+        return cls._sanitize_navidrome_message(str(error), config, secrets_list)
+
+    @staticmethod
+    def _navidrome_auth_error_message(code: Any, detail: str = "") -> str:
+        messages = {
+            40: "Navidrome authentication failed. Check the username and password.",
+            41: "This Navidrome server does not support token authentication.",
+            42: "This Navidrome server requires a different authentication method.",
+            44: "Navidrome rejected this login or it lacks permission.",
+        }
+        if code in messages:
+            return messages[code]
+        if detail:
+            return f"Navidrome request failed (code {code}): {detail}"
+        return f"Navidrome request failed (code {code})"
+
+    def _navidrome_request_json(
+        self,
+        config: dict[str, Any],
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        timeout: int = 20,
+        secrets_sink: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if not re.fullmatch(r"[a-z0-9]+", endpoint or ""):
+            raise RuntimeError("Invalid Navidrome API endpoint")
+        query = {**self._navidrome_auth_params(config, secrets_sink)}
+        if params:
+            query.update({str(key): str(value) for key, value in params.items()})
+        url = (
+            f"{config['url']}/rest/{endpoint}.view?"
+            f"{urllib.parse.urlencode(query)}"
+        )
+        request = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "ThemeDeck/4 (+Decky Loader)",
+                "Accept": "application/json",
+            },
+        )
+        with self._navidrome_opener(config["url"]).open(
+            request, timeout=timeout
+        ) as response:
+            status = getattr(response, "status", 200)
+            if status != 200:
+                raise RuntimeError(f"Navidrome server returned HTTP {status}")
+            data = response.read(NAVIDROME_MAX_JSON_BYTES + 1)
+        if len(data) > NAVIDROME_MAX_JSON_BYTES:
+            raise RuntimeError("Navidrome response was too large")
+        try:
+            parsed = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+            raise RuntimeError("Navidrome returned an invalid JSON response") from error
+        body = parsed.get("subsonic-response") if isinstance(parsed, dict) else None
+        if not isinstance(body, dict):
+            raise RuntimeError("Navidrome returned an unexpected response")
+        if body.get("status") == "ok":
+            return body
+        error_info = body.get("error") if isinstance(body.get("error"), dict) else {}
+        code = error_info.get("code")
+        detail = self._sanitize_navidrome_message(
+            error_info.get("message") or "", config, secrets_sink
+        )
+        if code in (40, 41, 42, 44) or code == 43:
+            message = self._navidrome_auth_error_message(code, detail)
+            if code == 43:
+                message = f"Navidrome trial expired (code 43){': ' + detail if detail else ''}"
+            raise RuntimeError(message)
+        if code is not None:
+            raise RuntimeError(
+                f"Navidrome request failed (code {code}){': ' + detail if detail else ''}"
+            )
+        raise RuntimeError(
+            f"Navidrome request failed{': ' + detail if detail else ''}"
+        )
+
+    async def _navidrome_call_json(
+        self,
+        config: dict[str, Any],
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        timeout: int = 20,
+    ) -> dict[str, Any]:
+        request_secrets: list[str] = []
+        try:
+            body = await asyncio.to_thread(
+                self._navidrome_request_json,
+                config,
+                endpoint,
+                params,
+                timeout,
+                request_secrets,
+            )
+            if self._navidrome_config is config:
+                self._navidrome_connected = True
+            return body
+        except Exception as error:
+            if self._navidrome_config is config:
+                self._navidrome_connected = False
+            message = self._navidrome_safe_error(error, config, request_secrets)
+            self._log_warning(f"Navidrome {endpoint} failed: {message}")
+            raise RuntimeError(message) from None
+
+    async def test_navidrome_connection(self) -> dict[str, Any]:
+        config = self._require_navidrome_config()
+        body = await self._navidrome_call_json(config, "ping", {}, timeout=15)
+        if self._navidrome_config is not config:
+            raise RuntimeError(
+                "Navidrome settings changed during the connection test. Try again."
+            )
+        status = self._navidrome_status(True)
+        status["ok"] = True
+        status["server_version"] = str(body.get("version") or "")[:64]
+        status["server_type"] = str(body.get("type") or "")[:64]
+        self._log_info(
+            f"Navidrome connection test succeeded server_version={status['server_version'] or 'unknown'}"
+        )
+        return status
+
+    @staticmethod
+    def _normalize_navidrome_song(raw: Any) -> dict[str, Any] | None:
+        if not isinstance(raw, dict):
+            return None
+        song_id = raw.get("id")
+        if isinstance(song_id, bool) or not isinstance(song_id, (str, int)):
+            return None
+        clean_id = str(song_id).strip()
+        if not clean_id or len(clean_id) > 512 or any(ord(c) < 32 for c in clean_id):
+            return None
+
+        def text(name: str, limit: int = 300) -> str:
+            value = raw.get(name)
+            if not isinstance(value, (str, int, float)):
+                return ""
+            return " ".join(str(value).split())[:limit]
+
+        def number(name: str) -> float:
+            value = raw.get(name)
+            if isinstance(value, bool) or value is None:
+                return 0.0
+            try:
+                parsed = float(value)
+            except (TypeError, ValueError):
+                return 0.0
+            if not math.isfinite(parsed) or parsed < 0:
+                return 0.0
+            return parsed
+
+        size_value = number("size")
+        bitrate_value = number("bitRate")
+        return {
+            "id": clean_id,
+            "title": text("title") or text("name") or "Unknown title",
+            "artist": text("artist"),
+            "album": text("album"),
+            "duration": int(number("duration")),
+            "suffix": text("suffix", 16).lower(),
+            "content_type": text("contentType", 80).lower(),
+            "size": int(size_value) if size_value else 0,
+            "bit_rate": int(bitrate_value) if bitrate_value else 0,
+        }
+
+    async def search_navidrome(
+        self, query: str, limit: int = 20, offset: int = 0
+    ) -> dict[str, Any]:
+        config = self._require_navidrome_config()
+        clean_query = " ".join(str(query or "").split())[:200]
+        if not clean_query:
+            raise ValueError("Search query is required")
+        try:
+            safe_limit = int(limit)
+            safe_offset = int(offset)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Invalid search limit or offset") from error
+        safe_limit = max(1, min(safe_limit, 50))
+        safe_offset = max(0, min(safe_offset, 1_000_000))
+        body = await self._navidrome_call_json(
+            config,
+            "search3",
+            {
+                "query": clean_query,
+                "songCount": str(safe_limit),
+                "songOffset": str(safe_offset),
+                "artistCount": "0",
+                "albumCount": "0",
+            },
+            timeout=20,
+        )
+        result = body.get("searchResult3")
+        raw_songs: Any = []
+        if isinstance(result, dict):
+            raw_songs = result.get("song")
+            if isinstance(raw_songs, dict):
+                raw_songs = [raw_songs]
+            elif not isinstance(raw_songs, list):
+                raw_songs = []
+        results = [
+            normalized
+            for normalized in (
+                self._normalize_navidrome_song(item) for item in raw_songs[:safe_limit]
+            )
+            if normalized is not None
+        ]
+        self._log_info(
+            f"navidrome search query={clean_query[:120]!r} results={len(results)} "
+            f"limit={safe_limit} offset={safe_offset}"
+        )
+        return {
+            "results": results,
+            "limit": safe_limit,
+            "offset": safe_offset,
+            "has_more": len(results) >= safe_limit,
+        }
+
+    @staticmethod
+    def _navidrome_audio_extension(content_type: str, disposition: str) -> str:
+        normalized_type = (content_type or "").split(";", 1)[0].strip().lower()
+        disposition_text = disposition or ""
+        ext = ""
+        for pattern in (
+            r'filename\*\s*=\s*(?:UTF-8\'\')?"?([^";]+)"?',
+            r'filename\s*=\s*"?([^";]+)"?',
+        ):
+            match = re.search(pattern, disposition_text, re.IGNORECASE)
+            if match:
+                name = urllib.parse.unquote(match.group(1).strip())
+                base = name.replace("\\", "/").rsplit("/", 1)[-1]
+                candidate = Path(base).suffix.lower().lstrip(".")
+                if candidate in SUPPORTED_AUDIO_EXTENSIONS:
+                    ext = candidate
+                break
+        forbidden_prefixes = (
+            "text/",
+            "image/",
+            "video/",
+            "application/json",
+            "application/xhtml",
+            "application/xml",
+            "application/zip",
+        )
+        if any(normalized_type.startswith(prefix) for prefix in forbidden_prefixes):
+            return ""
+        if normalized_type.startswith("audio/") or normalized_type == "application/ogg":
+            mapped = NAVIDROME_AUDIO_CONTENT_TYPES.get(normalized_type)
+            if mapped:
+                return mapped
+            if ext:
+                return ext
+            subtype = normalized_type.split("/", 1)[1]
+            if subtype.startswith("x-"):
+                subtype = subtype[2:]
+            return subtype if subtype in SUPPORTED_AUDIO_EXTENSIONS else ""
+        if normalized_type in {"", "application/octet-stream", "binary/octet-stream"}:
+            return ext
+        return ""
+
+    @staticmethod
+    def _find_navidrome_cached_file(server_dir: Path, stem: str) -> Path | None:
+        try:
+            if not server_dir.is_dir() or server_dir.is_symlink():
+                return None
+            for entry in sorted(server_dir.iterdir(), key=lambda item: item.name):
+                if entry.is_symlink() or not entry.is_file():
+                    continue
+                ext = entry.suffix.lower().lstrip(".")
+                if entry.stem == stem and ext in SUPPORTED_AUDIO_EXTENSIONS:
+                    return entry.resolve()
+        except OSError:
+            return None
+        return None
+
+    def _fetch_navidrome_song(
+        self,
+        config: dict[str, Any],
+        song_id: str,
+        server_dir: Path,
+        stem: str,
+        secrets_sink: list[str] | None = None,
+    ) -> Path:
+        if server_dir.exists() and server_dir.is_symlink():
+            raise RuntimeError("Navidrome download directory is a symbolic link")
+        server_dir.mkdir(parents=True, exist_ok=True)
+        query = {**self._navidrome_auth_params(config, secrets_sink), "id": song_id}
+        url = (
+            f"{config['url']}/rest/download.view?"
+            f"{urllib.parse.urlencode(query)}"
+        )
+        request = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "ThemeDeck/4 (+Decky Loader)",
+                "Accept": "audio/*, application/octet-stream",
+            },
+        )
+        with self._navidrome_opener(config["url"]).open(
+            request, timeout=120
+        ) as response:
+            status = getattr(response, "status", 200)
+            if status != 200:
+                raise RuntimeError(f"Navidrome server returned HTTP {status}")
+            headers = response.headers
+            ext = self._navidrome_audio_extension(
+                str(headers.get("Content-Type") or ""),
+                str(headers.get("Content-Disposition") or ""),
+            )
+            if not ext:
+                raise RuntimeError(
+                    "Navidrome returned a non-audio file or unsupported audio format"
+                )
+            expected_length: int | None = None
+            content_length = headers.get("Content-Length")
+            if content_length:
+                try:
+                    expected_length = int(content_length)
+                except ValueError:
+                    expected_length = None
+            if expected_length is not None:
+                if expected_length < 0:
+                    raise RuntimeError("Navidrome returned an invalid file size")
+                if expected_length > NAVIDROME_MAX_DOWNLOAD_BYTES:
+                    raise RuntimeError("Navidrome audio file is too large")
+            fd, temp_name = tempfile.mkstemp(
+                prefix=".navidrome-", suffix=".part", dir=str(server_dir)
+            )
+            temp_path = Path(temp_name)
+            try:
+                total = 0
+                with os.fdopen(fd, "wb") as handle:
+                    while True:
+                        chunk = response.read(65536)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > NAVIDROME_MAX_DOWNLOAD_BYTES:
+                            raise RuntimeError("Navidrome audio file is too large")
+                        handle.write(chunk)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                if total <= 0:
+                    raise RuntimeError("Navidrome returned an empty audio file")
+                if expected_length is not None and total != expected_length:
+                    raise RuntimeError("Navidrome returned an incomplete audio file")
+                final_path = server_dir / f"{stem}.{ext}"
+                if final_path.resolve().parent != server_dir.resolve():
+                    raise RuntimeError("Invalid Navidrome download path")
+                os.replace(temp_path, final_path)
+                return final_path.resolve()
+            finally:
+                if temp_path.exists():
+                    try:
+                        temp_path.unlink()
+                    except OSError:
+                        pass
+
+    async def download_navidrome_song(
+        self, app_id: int, song_id: str
+    ) -> dict[str, Any]:
+        async with self._storage_lock:
+            return await self._download_navidrome_song(app_id, song_id)
+
+    async def _download_navidrome_song(
+        self, app_id: int, song_id: str
+    ) -> dict[str, Any]:
+        if app_id <= 0 and app_id not in (-1, -2):
+            raise ValueError("Invalid app id")
+        config = self._require_navidrome_config()
+        clean_song_id = str(song_id or "").strip()
+        if (
+            not clean_song_id
+            or len(clean_song_id) > 512
+            or any(ord(char) < 32 for char in clean_song_id)
+        ):
+            raise ValueError("Invalid Navidrome song id")
+        server_hash = hashlib.sha256(config["url"].encode("utf-8")).hexdigest()[:16]
+        server_dir = self._downloads_dir / "navidrome" / server_hash
+        safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", clean_song_id)[:80] or "song"
+        id_hash = hashlib.sha256(clean_song_id.encode("utf-8")).hexdigest()[:8]
+        stem = f"{safe_id}-{id_hash}"
+        cached_path = self._find_navidrome_cached_file(server_dir, stem)
+        if cached_path is not None:
+            resolved = cached_path
+            cached = True
+            self._log_info(f"navidrome download using cached file={resolved.name}")
+        else:
+            request_secrets: list[str] = []
+            try:
+                resolved = await asyncio.to_thread(
+                    self._fetch_navidrome_song,
+                    config,
+                    clean_song_id,
+                    server_dir,
+                    stem,
+                    request_secrets,
+                )
+            except Exception as error:
+                if self._navidrome_config is config:
+                    self._navidrome_connected = False
+                message = self._navidrome_safe_error(error, config, request_secrets)
+                self._log_warning(f"Navidrome download failed: {message}")
+                raise RuntimeError(message) from None
+            if self._navidrome_config is not config:
+                raise RuntimeError(
+                    "Navidrome settings changed during download. Try again."
+                )
+            self._navidrome_connected = True
+            cached = False
+            self._log_info(
+                f"navidrome download saved file={resolved.name} bytes={resolved.stat().st_size}"
+            )
+        await self._assign_navidrome_download(
+            app_id, resolved, resolved.name, clean_song_id
+        )
+        self._log_info(f"navidrome download assigned app={app_id} file={resolved.name}")
+        return {
+            "tracks": self._tracks,
+            "path": str(resolved),
+            "filename": resolved.name,
+            "song_id": clean_song_id,
+            "cached": cached,
+        }
+
+    async def _assign_navidrome_download(
+        self, app_id: int, path: Path, filename: str, song_id: str
+    ) -> None:
+        resolved = path.expanduser().resolve()
+        if app_id == -1:
+            await self.set_global_track(str(resolved), filename)
+            key = self._global_track_key
+        elif app_id == -2:
+            await self.set_store_track(str(resolved), filename)
+            key = self._store_track_key
+        else:
+            await self.set_track(app_id, str(resolved), filename)
+            key = str(app_id)
+        root = self._tracks[key]
+        target = root if Path(root["path"]).expanduser().resolve() == resolved else next(
+            (
+                item
+                for item in root.get("additional_tracks", [])
+                if Path(item["path"]).expanduser().resolve() == resolved
+            ),
+            None,
+        )
+        if target is None:
+            raise RuntimeError("Unable to locate assigned Navidrome track")
+        target["navidrome_id"] = song_id
+        self._save_tracks()
+
     @staticmethod
     def _file_creation_timestamp(path: Path) -> float | None:
         """Read birth time; never substitute modified/change times for creation."""
@@ -1536,6 +2461,8 @@ class Plugin:
             f"Deno: {self._deno_path} (exists={exists(self._deno_path)})",
             f"Preferred yt-dlp source: {self._preferred_yt_dlp_source}",
             f"Firefox cookies enabled: {self._use_firefox_cookies}",
+            f"Navidrome configured: {self._navidrome_config is not None} "
+            f"(navidrome.json is excluded from diagnostics)",
         ]
         if isinstance(meta, dict):
             for key in sorted(meta):
