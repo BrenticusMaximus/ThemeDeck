@@ -58,6 +58,8 @@ import { spectrumHeights, smoothHeights } from "./visualizer";
 import { BUILD_ID, BUILD_LABEL } from "./build-info";
 import { getErrorMessage } from "./error-message";
 import { SongStorage, DeleteAssignedSong } from "./song-storage";
+import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-preferences";
+import { DownloadedMusicPicker } from "./downloaded-music-picker";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -7750,6 +7752,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
         const listing = await listDirectory(nextDir);
         setBrowser(listing);
         setCurrentDir(listing.path);
+        rememberMusicDirectory(listing.path);
       } catch (error) {
         console.error("[ThemeDeck] list directory failed", error);
       } finally {
@@ -7772,7 +7775,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
       if (Array.isArray(roots?.shortcuts) && roots.shortcuts.length) {
         setDirectoryShortcuts(roots.shortcuts);
       }
-      await refreshDirectory(roots?.home || undefined);
+      await refreshDirectory(readLastMusicDirectory(roots?.home || undefined));
     };
     void initBrowser();
     return () => {
@@ -8685,6 +8688,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
           </> : <div style={{fontSize: 13}}>No music selected yet.</div>}
         </div>}
         {musicPanel === "files" && <div style={{padding: 12, marginTop: 8, borderRadius: 6, background: "rgba(255,255,255,.04)"}}>
+          <DownloadedMusicPicker Button={ControllerButton} onSelect={saveFromPath} onCancel={navigateBack} />
           <div style={{fontSize: 14, fontWeight: 700, marginBottom: 8}}>Local audio files</div>
             <div
               style={{
