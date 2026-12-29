@@ -1418,7 +1418,7 @@ const seekAudioToOffset = async (
 
 const stopPlayback = (fade: boolean, reason = "unspecified") => {
   const token = ++stopPlaybackToken;
-  clearExternalMediaInterruptionState();
+  releaseExternalMediaInterruptionForEnding();
   if (stopPlaybackFadeInterval) {
     window.clearInterval(stopPlaybackFadeInterval);
     stopPlaybackFadeInterval = null;
@@ -1596,6 +1596,13 @@ const collectSteamMediaDocuments = (): Document[] => {
   return documents;
 };
 const clearExternalMediaInterruptionState = () => {
+  externalMediaInterruption = null;
+};
+const releaseExternalMediaInterruptionForEnding = () => {
+  const state = externalMediaInterruption;
+  if (state?.mode === "mute" && sharedAudio) {
+    sharedAudio.muted = false;
+  }
   externalMediaInterruption = null;
 };
 const isInterruptedTrackStillCurrent = (
@@ -1832,7 +1839,7 @@ const toggleCardPlayback = async () => {
     notifyPlayback({...playbackState, paused: true});
   } else {
     try {
-      clearExternalMediaInterruptionState();
+      releaseExternalMediaInterruptionForEnding();
       userPausedScope = null;
       if (audio.ended) audio.currentTime = 0;
       await audio.play();
@@ -1847,9 +1854,6 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
   track = selectedPlaylistTrack(track);
   if (isAmbientOrStoreScope(track.appId) && externalMediaAudible) {
     return;
-  }
-  if (!isAmbientOrStoreScope(track.appId)) {
-    clearExternalMediaInterruptionState();
   }
   userPausedScope = null;
   if (reason === "auto" && failedAutoPlaybackPaths.has(track.path)) return;
@@ -1876,6 +1880,9 @@ const playTrack = async (track: GameTrack, reason: PlaybackReason) => {
   }
   const invocationId = ++playInvocationCounter;
   playInFlightSignature = signature;
+  if (!isAmbientOrStoreScope(track.appId)) {
+    releaseExternalMediaInterruptionForEnding();
+  }
   const audio = ensureAudio();
 
   try {
@@ -4895,9 +4902,6 @@ const applyAutoPlaybackFromContext = () => {
   if (isAmbientOrStoreScope(nextTrack.appId) && externalMediaAudible) {
     return;
   }
-  if (!isAmbientOrStoreScope(nextTrack.appId) && externalMediaInterruption) {
-    clearExternalMediaInterruptionState();
-  }
   playTrack(nextTrack, "auto");
 };
 
@@ -5196,7 +5200,7 @@ const stopAutoPlaybackCoordinator = () => {
   stopHoverPlaybackWatcher?.();
   stopHoverPlaybackWatcher = null;
   stopExternalMediaObservation();
-  clearExternalMediaInterruptionState();
+  releaseExternalMediaInterruptionForEnding();
   stopSystemLifecycleWatcher();
   stopRunningGameWatcher();
   stopMainMenuWatcher();

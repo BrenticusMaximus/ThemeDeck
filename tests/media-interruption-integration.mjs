@@ -10,6 +10,7 @@ const names = new Set([
   'isAmbientOrStoreScope',
   'isThemeDeckOwnMedia',
   'clearExternalMediaInterruptionState',
+  'releaseExternalMediaInterruptionForEnding',
   'isInterruptedTrackStillCurrent',
   'handleExternalMediaPlayPromise',
   'restoreExternalMediaInterruption',
@@ -147,6 +148,23 @@ assert.equal(audio.playCalls, 0);
 api.setPausedScope(null);
 api.setPlaying(-1, 'ambient.m4a');
 
+// Mute interruption -> user pause via card -> explicit user resume must not stay muted.
+audio.muted = false; audio.paused = false; audio.pauseCalls = 0; audio.playCalls = 0;
+api.setPausedScope(null);
+api.apply('mute');
+assert.equal(audio.muted, true);
+await api.toggle();
+assert.equal(audio.paused, true);
+assert.equal(audio.pauseCalls, 1);
+await api.toggle();
+assert.equal(audio.muted, false, 'explicit resume releases ThemeDeck-owned mute');
+assert.equal(audio.paused, false);
+assert.equal(audio.playCalls, 1);
+assert.equal(api.state(), null);
+api.audible(false);
+assert.equal(audio.playCalls, 1, 'resumed interrupted track is not resumed a second time');
+api.setPlaying(-1, 'ambient.m4a');
+
 // Stopped playback is not resurrected.
 audio.paused = false; audio.muted = false; audio.playCalls = 0;
 api.apply('pause');
@@ -212,13 +230,72 @@ assert.equal(api.counts().observationStops, 1, 'disabling observation cleans up'
 assert.ok(api.counts().observationStarts >= 1);
 api.setAudible(false);
 
+// Early returns in playTrack must not clear or unmute an active interruption.
+{
+  const earlySource = fs.readFileSync(new URL('../src/index.tsx', import.meta.url), 'utf8');
+  const earlyTree = ts.createSourceFile('index.tsx', earlySource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const earlyNames = new Set(['isAmbientOrStoreScope', 'clearExternalMediaInterruptionState', 'releaseExternalMediaInterruptionForEnding', 'playTrack']);
+  const earlyFunctions = earlyTree.statements
+    .filter(node => ts.isVariableStatement(node) && earlyNames.has(node.declarationList.declarations[0].name.getText(earlyTree)))
+    .map(node => node.getText(earlyTree))
+    .join('\n');
+  const earlyState = `
+const GLOBAL_AMBIENT_APP_ID=-1, STORE_TRACK_APP_ID=-2, USE_BACKEND_PLAYBACK=false;
+let sharedAudio=null;
+let playbackState={appId:-1,reason:'auto',status:'playing',path:'ambient.m4a',paused:false};
+let currentPlayingTrack={appId:-1,path:'ambient.m4a'};
+const playlistSelections=new Map();
+let userPausedScope=null;
+let externalMediaAudible=false;
+let externalMediaInterruption={mode:'mute',appId:-1,path:'ambient.m4a',seconds:0};
+const failedAutoPlaybackPaths=new Set(['blocked.m4a']);
+let systemSuspending=false;
+let stopPlaybackToken=0, stopPlaybackFadeInterval=null;
+let playInvocationCounter=0, playInFlightSignature=null;
+const window={setTimeout:()=>0};
+const logClient=()=>{};
+const notifyPlayback=next=>{playbackState=next;};
+const selectedPlaylistTrack=track=>track;
+const refreshDesktopModeState=async()=>false;
+const shouldBlockRunningPlayback=()=>false;
+const getPlaySignature=()=> 'sig';
+const ensureAudio=()=>({paused:true,muted:true,ended:false,currentTime:0});
+const resolveAudioUrl=async()=> 'url';
+const seekAudioToOffset=async()=>true;
+const playlistForScope=()=>[{path:'ambient.m4a'}];
+const getEffectiveTrackVolume=()=>1;
+const clearGlobalAmbientResumeSnapshot=()=>{};
+const audio={paused:false,ended:false,muted:true,currentTime:0};
+sharedAudio=audio;
+`;
+  const earlySandbox = {};
+  vm.createContext(earlySandbox);
+  vm.runInContext(ts.transpileModule(earlyState + earlyFunctions + `
+globalThis.api={
+  run:playTrack,
+  state:()=>externalMediaInterruption,
+  muted:()=>audio.muted,
+  failPath:path=>failedAutoPlaybackPaths.add(path),
+  suspend:value=>{systemSuspending=value;},
+};`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText, earlySandbox);
+  const early = earlySandbox.api;
+  await early.run({ appId: 42, path: 'blocked.m4a', filename: 'blocked.m4a', volume: 1, startOffset: 0, loop: false }, 'auto');
+  assert.equal(early.state()?.mode, 'mute', 'failed-auto-play early return keeps the active interruption');
+  assert.equal(early.muted(), true, 'failed-auto-play early return keeps ThemeDeck mute ownership');
+  early.failPath('other.m4a');
+  early.suspend(true);
+  await early.run({ appId: 42, path: 'other.m4a', filename: 'other.m4a', volume: 1, startOffset: 0, loop: false }, 'manual');
+  assert.equal(early.state()?.mode, 'mute', 'suspend early return keeps the active interruption');
+  assert.equal(early.muted(), true, 'suspend early return keeps ThemeDeck mute ownership');
+}
+
 // Source wiring guards: ambient/store autoplay cannot restart while external media is audible,
 // stop clears interruption state, and the coordinator registers/removes the mode listener.
 const playStart = source.slice(source.indexOf('const playTrack = async'), source.indexOf('const playTrack = async') + 500);
 assert.ok(playStart.includes('isAmbientOrStoreScope(track.appId) && externalMediaAudible'));
 assert.ok(source.includes('isAmbientOrStoreScope(nextTrack.appId) && externalMediaAudible'));
-const stopStart = source.slice(source.indexOf('const stopPlayback = (fade'), source.indexOf('const stopPlayback = (fade') + 160);
-assert.ok(stopStart.includes('clearExternalMediaInterruptionState()'));
+const stopStart = source.slice(source.indexOf('const stopPlayback = (fade'), source.indexOf('const stopPlayback = (fade') + 180);
+assert.ok(stopStart.includes('releaseExternalMediaInterruptionForEnding()'));
 assert.ok(source.includes('window.addEventListener(\n    MEDIA_INTERRUPTION_MODE_EVENT,\n    handleMediaInterruptionModeChanged'));
 assert.ok(source.includes('window.removeEventListener(\n    MEDIA_INTERRUPTION_MODE_EVENT,\n    handleMediaInterruptionModeChanged'));
 console.log('Media interruption integration: default off, pause position restore, store/global scope, mute mode, explicit user pause, stopped/changed/user-paused protection, mode changes, and cleanup passed');
