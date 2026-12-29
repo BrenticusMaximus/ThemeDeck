@@ -2,6 +2,14 @@
 
 Read `AGENTS.md` for project conventions, remote access, and release instructions.
 
+## Feature branch: per-track loop points (issue #17, PR #34 reviewed)
+
+- Branch `feat/playlist-loop-points` from `2e6e990` adds optional per-track `loop_start`/`loop_end` fields stored on game, global, and Store playlist entries via backend `set_loop_points`. Validation requires finite nonnegative start < end and rounds to 0.25-second precision; clearing removes both fields.
+- Browser playback (`USE_BACKEND_PLAYBACK=false`) plays the intro once from Start skip, then repeats the selected interval only while **Loop playlist** is enabled; it consumes the media `ended` event so an explicit loop does not auto-advance the playlist. Loop off performs single play/playlist advancement as before. Metadata clamps interval ends to song duration; invalid intervals and watcher/seek failures fall back to prior native-loop semantics.
+- The experimental backend player is documented as not supporting loop points; it logs a warning if configured points are encountered. UI adds per-song **Loop points** controls under Assigned songs and a Loop playlist description in Playlist settings for all scopes.
+- Verification (2026-12-29): `tests/test_loop_points.py` and `tests/loop-points.mjs` added; synthetic mocked timing only, no music downloads. `npm run build` passed; local `tsc --noEmit --skipLibCheck` passed (plain `tsc --noEmit` hits the preexisting missing `react-router` declaration in `@decky/api`); all 8 JS scripts passed; Python scripts passed except the preexisting `tests/assignment-dates.py` failure (`assigned_at == 200`).
+- Outstanding: no device deployment or live UI/metadata verification; no GitHub push/release or issue closure.
+
 ## Released and verified
 
 - [v4.2.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.1) is the latest stable release. `main` and tag `v4.2.1` were pushed at `2032e13`. Install asset and local repo-root archive: `ThemeDeck-v4.2.1.zip`. Previous v4.2.0 added assigned-song ZIP backups.

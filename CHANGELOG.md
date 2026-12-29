@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Adds optional per-song loop start/end points in 0.25-second steps for game, global/ambient, and Store playlists, with intro-once loop behavior and single-play behavior when looping is off.
+
 ## 4.1.0 - 2026-12-22
 - Adds optional play on hover for game tiles on Home, Recent Games, and in the Library.
 - Adds a separate Now Playing card toggle for hover music.
