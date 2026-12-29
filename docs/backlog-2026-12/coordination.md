@@ -1,5 +1,10 @@
 # Backlog coordination — 2026-12-29
 
+## Second pause checkpoint
+
+Owner paused again. Latest authoritative state is `PROGRESS.md` section “Latest pause checkpoint.”
+Draft PRs #52–#59 exist; no merge/release/closure/install. Picker `0427ea4` and repaired media `6346d37` independently passed local checks; evidence persisted in `independent-features.md`. Shortcuts `c48335a` now PR #58, media PR #59. Loop `361f1e4` is local-only; tester `ses_d3c1436a5ffeJs9BitPNC5QCzV` was told to stop and report checkpoint. SSH was not reconnected. Historical ledger below is superseded where conflicting.
+
 ## PAUSED — final checkpoint
 
 Owner requested pause. All agents stopped; no further work authorized until resumed. **The authoritative current handoff is main-project `PROGRESS.md`**, including exact branches/commits/PRs and unfinished edits. Earlier ledger rows below are historical.

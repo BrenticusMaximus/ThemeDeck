@@ -1,6 +1,33 @@
-# ThemeDeck handoff — 2026-12-29 — RESUMED
+# ThemeDeck handoff — 2026-12-29 — PAUSED AGAIN BY OWNER
 
-Read `AGENTS.md` and this file first. Owner resumed work after the saved pause checkpoint; orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees and uncommitted work.
+Read `AGENTS.md` and this file first. Owner requested a second pause. Do not resume implementation, testing, deployment or GitHub mutations until asked. Orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees.
+
+## Latest pause checkpoint (authoritative over historical sections below)
+
+- Main tracker branch `chore/backlog-2026-12-tracker`; previous checkpoint commit `964eba2`; this pause documentation committed afterward.
+- **Eight draft PRs #52–#59 now exist**; nothing merged, released or closed. No new build installed on Deck.
+- Folder/picker branch advanced to **`0427ea4`**, pushed to PR #55 (title now “Remember local music folder and reuse existing downloads”). Clean, no unfinished picker edits.
+- Shortcut branch **`c48335a`** pushed; draft PR **[#58](https://github.com/BrenticusMaximus/ThemeDeck/pull/58)** created. Original PR #32 remains open, attribution preserved.
+- Media branch advanced to **`6346d37`**, pushed; draft PR **[#59](https://github.com/BrenticusMaximus/ThemeDeck/pull/59)** created. Contains repair of independently reproduced permanent-mute bug. Original `59ffcca` alone must not be deployed.
+- Loop branch advanced to **`361f1e4`**, clean, **local only / no PR**. Implementation complete with worker-reported checks; independent loop verification was active when second pause requested and has been told to stop. Check its checkpoint/evidence before claiming approval.
+- Other branch heads unchanged: store `c30938b`, skip `493d582`, menu `7f949e6`, shelves `79b531b`, volume `27901bc`, combined/staged first batch `dbca2be`.
+- Independent tester saved actual results in `docs/backlog-2026-12/independent-features.md`: local PASS for shelves/volume/shortcuts, repaired media `6346d37`, and picker `0427ea4`. Media and picker builds/typechecks/all branch JS scripts passed; media Python has only known assignment-date failure. No device/live verification.
+- Media regression: mute → user pause → resume originally left `muted:true,state:null`; repaired path independently produced `muted:false,state:null,playCalls:1`, no double-resume. Remaining unconfirmed race risk: interruption released before awaited audio URL resolution/later blocking check; inspect if live symptoms arise. Cross-origin Store media remains inaccessible/unverified, so #48 not claimed resolved.
+- Picker: filters existing local download audio, pagination, guards against concurrent actions/unmounted updates; normal `saveFromPath` errors toast. Minor documentation wording: storage ID shown on every item, not only duplicate names.
+- Loop points: per-entry persistence all scopes, finite validation/.25 rounding, browser intro-once interval looping, duration clamp and seek-failure fallback. Experimental backend unsupported/documented. Worker reports build/local typecheck, 8 JS scripts and new 7-test Python suite passing; known assignment-date failure only. No live tests.
+- SSH connection was **not recreated** during resume; last check reports missing control socket. No remote changes or new device testing during resumed work. Previously staged installer remains unexecuted/unconfirmed.
+- Rechecked #15/#19/#21/#51 comments on resume: no reporter replies. #15 authorized Navidrome requirements/access, #19 timing repro, #21 overlapping playback repro remain blocked.
+- Raw issue snapshots and existing incidental untracked media/tools/archives remain untouched. No uncommitted source work remains in folder/loop/media according to latest reports; verify `git worktree list` and status on resume.
+- Active loop tester: `ses_d3c1436a5ffeJs9BitPNC5QCzV`, intended `docs/backlog-2026-12/loop-verification.md`. All other agents idle. Do not resume agents automatically.
+- Final loop tester checkpoint saved at `docs/backlog-2026-12/loop-verification.md`; **confirmed defect**: backend `normalize_loop_points` accepts finite `1e308` before quantization, division overflows to infinity and `math.floor(inf)` raises unhandled `OverflowError`. Needs bounded/post-round finite validation plus regression on resume. Tester ran source review and arithmetic check only, no tests/build/typecheck, no PASS/FAIL. Loop branch is held; do not publish/deploy it as verified. Tester now stopped; all agents idle.
+
+### Next session
+
+1. Read AGENTS and this latest checkpoint; inspect saved loop tester checkpoint and exact branch statuses.
+2. Repair confirmed loop quantization overflow with regression, then complete independent/lead review; open draft PR only if checks pass. Preserve local `feat/playlist-loop-points`.
+3. Reconnect SSH interactively (socket absent), check installed hashes to establish whether owner independently installed anything, then safely verify staged first batch. No live success yet.
+4. Assemble later candidate from reviewed features with explicit conflict resolution; all branches share baseline and touch frontend. Do not merge GitHub PRs.
+5. Revisit reporter replies/blockers and remaining #15/#19/#21; cross-origin Store observability for #48 may need a different safe approach or explicit blocker.
 
 ## Resume checkpoint
 
@@ -15,6 +42,7 @@ Read `AGENTS.md` and this file first. Owner resumed work after the saved pause c
 - Media repair committed locally `6346d37`: regression reproduced stale mute before fix; mute-safe release now occurs after early-return guards. Worker reports full branch checks pass except baseline failure; lead inspected repair diff and reran both media tests successfully. Independent tester rechecking exact repair plus picker. Still no media PR or device install.
 - Loop implementation currently uncommitted; new Python tests reported passing, JS found seek-failure native-loop fallback defect. One repair retry assigned; no success claimed yet.
 - SSH control socket remains absent at last local check. Owner reconnection required before any live work.
+- Loop points completed locally `361f1e4` on `feat/playlist-loop-points`, clean; worker reports build/typecheck, 8 JS scripts, new 7-test Python suite passing, only baseline Python failure. Independent tester `ses_d3c1436a5ffeJs9BitPNC5QCzV` checking exact commit and writing `docs/backlog-2026-12/loop-verification.md`. Production browser support only; experimental backend unsupported/documented. No PR or live verification yet.
 - Asked owner to recreate SSH control connection/CEF forward. Device work remains gated until reconnected and installed hashes checked. Prior pause-time state below remains historical evidence.
 
 ## Mission and authorization
