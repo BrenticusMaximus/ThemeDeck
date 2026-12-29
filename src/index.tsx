@@ -7426,11 +7426,11 @@ const Content = () => {
               </div>
               <div style={{ marginTop: "0.35rem" }}>
                 <SliderField
-                  value={Math.round(globalTrack.startOffset)}
+                  value={globalTrack.startOffset}
                   label="Start skip"
                   min={0}
                   max={30}
-                  step={1}
+                  step={0.25}
                   valueSuffix="s"
                   showValue
                   onChange={handleGlobalStartOffsetChange}
@@ -7525,11 +7525,11 @@ const Content = () => {
               </div>
               <div style={{ marginTop: "0.35rem" }}>
                 <SliderField
-                  value={Math.round(storeTrack.startOffset)}
+                  value={storeTrack.startOffset}
                   label="Start skip"
                   min={0}
                   max={30}
-                  step={1}
+                  step={0.25}
                   valueSuffix="s"
                   showValue
                   onChange={handleStoreStartOffsetChange}
@@ -8679,7 +8679,7 @@ const ChangeTheme = ({scope}: {scope?: "global" | "store"}) => {
             </Focusable>
             <Focusable style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 24px"}}>
               <SliderField className="themedeck-compact-slider" value={Math.round(track.volume * 100)} label="Volume" min={0} max={100} step={5} valueSuffix="%" showValue onChange={handleTrackVolumeChange} />
-              <SliderField className="themedeck-compact-slider" value={Math.round(track.startOffset)} label="Start skip" min={0} max={30} step={1} valueSuffix="s" showValue onChange={handleTrackStartOffsetChange} />
+              <SliderField className="themedeck-compact-slider" value={track.startOffset} label="Start skip" min={0} max={30} step={0.25} valueSuffix="s" showValue onChange={handleTrackStartOffsetChange} />
               <div style={{gridColumn: "1 / -1"}}><ToggleField checked={track.loop} label="Loop playlist" onChange={handleTrackLoopChange} /></div>
             </Focusable>
           </> : <div style={{fontSize: 13}}>No music selected yet.</div>}
