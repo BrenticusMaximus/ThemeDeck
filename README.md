@@ -28,7 +28,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 ## Build and adjust playlists
 
 - **Add, reorder, or remove songs.** Games, global ambient music, and Store music each support playlists with no fixed song limit. Use the arrows beside a song to change its position. Removing an assignment keeps its file.
-- **Choose how a playlist plays.** Songs advance in order. Enable **Loop playlist** to start again after the last song, or disable it to play through once. **Start skip** skips the first 0–30 seconds of each song, useful for quiet intros.
+- **Choose how a playlist plays.** Songs advance in order. Enable **Loop playlist** to start again after the last song, or disable it to play through once. **Start skip** skips the first 0–30 seconds of each song in 0.25-second steps, useful for quiet intros. The legacy mpg123 backend fallback does not support start skip; browser playback and seek-capable backend players do.
 - **Balance volume.** Set volume per game, ambient playlist, or Store playlist. At 100%, **Master volume override** respects those individual levels; below 100%, it plays all ThemeDeck music at the selected master level.
 
 ## Choose when music plays
