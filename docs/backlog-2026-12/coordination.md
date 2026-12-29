@@ -1,5 +1,17 @@
 # Backlog coordination — 2026-12-29
 
+## PAUSED — final checkpoint
+
+Owner requested pause. All agents stopped; no further work authorized until resumed. **The authoritative current handoff is main-project `PROGRESS.md`**, including exact branches/commits/PRs and unfinished edits. Earlier ledger rows below are historical.
+
+- Draft PRs #52–#57 exist, none merged.
+- Local-only feature commits: shortcuts `c48335a`, media `59ffcca`.
+- Folder picker is uncommitted/untested in `themedeck-folder` (`src/index.tsx`, new `src/downloaded-music-picker.tsx`).
+- Loop worktree remains clean at `2e6e990`; investigation only.
+- New independent tester checkpoint: `independent-features.md`; no test execution or final approval yet.
+- Candidate `dbca2be` staged, not installed; installed frontend still matches known-good baseline at last direct check.
+- SSH control connection/CEF tunnel closed at pause via `ssh -O exit`; reconnect on resume.
+
 ## Scope and acceptance
 
 Resolve or document genuine blockers for every open issue. Read full discussions, preserve settings, use focused branches and PRs, verify exact resulting trees independently, and perform final lead review. Never merge, release, or close issues without owner approval. Device modifications are restricted to ThemeDeck. Only one device operator at a time.

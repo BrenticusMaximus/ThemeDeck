@@ -1,27 +1,103 @@
-# ThemeDeck handoff — 2026-12-27
+# ThemeDeck handoff — 2026-12-29 — PAUSED BY OWNER
 
-Read `AGENTS.md` for project conventions, remote access, and release instructions.
+Read `AGENTS.md` and this file first. Owner explicitly requested a pause; do not resume implementation, deployment, or GitHub actions until asked. Active agents were told to stop. Preserve all worktrees and uncommitted work.
 
-## Released and verified
+## Mission and authorization
 
-- [v4.2.1](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.2.1) is the latest stable release. `main` and tag `v4.2.1` were pushed at `2032e13`. Install asset and local repo-root archive: `ThemeDeck-v4.2.1.zip`. Previous v4.2.0 added assigned-song ZIP backups.
-- [Issue #47](https://github.com/BrenticusMaximus/ThemeDeck/issues/47) was closed as completed with on-device verification. Library Start was missing the action even though ThemeDeck’s wrapped class was present: the instance renderer was rebound and became read-only. Steam’s `additionalActions` slot worked but put the action too high. The shipped fix in `src/index.tsx` uses `BuildManageSubmenu` for placement and keeps the older-client fallback.
-- On the owner’s Deck, verified **Choose ThemeDeck music...** directly below **Manage** and above **Properties...** in Home Start, Library Start, and game-page gear menus. During testing the Library action opened the correct game’s music settings. Deck Shelves could still insert its own actions before Properties.
-- Release build and ZIP integrity passed. All JS tests and all Python scripts except the preexisting `tests/assignment-dates.py` failure passed. That script expected `plugin._tracks['2']['assigned_at'] == 200`.
+Resolve every open bug/feature request, using full issue discussions, focused branches/PRs, independent checks and real Deck testing where possible. Owner permits ThemeDeck-only test installs and Decky Loader restarts, GitHub comments and PRs. **No merges, releases, or issue closures without approval.** Never modify games, saves, other plugins, Steam/SteamOS, accounts or unrelated files. Keep credentials out of files and logs.
 
-## Device and working state
+All 14 open issues were inventoried: #51, #50, #48, #43, #42, #40, #38, #23, #21, #19, #17, #15, #13, #12. Nine pre-existing PRs were also read; especially #32 (non-Steam discovery) and #34 (clip looping). Nothing merged or closed.
 
-- Ask the owner for the Deck’s current LAN address. SSH password authentication worked. The test used an SSH control connection for repeated SSH/SCP commands and a loopback tunnel on local port 18047 for CEF.
-- The installed manifest reported **4.1.0** before testing. Only the updated menu function was deployed in the installed `dist/index.js`, preserving the rest of that build. The full v4.2.1 release ZIP was published, not installed on the Deck. Original frontend backup for this test: `/var/tmp/themedeck-pre-47.js` on Deck. Older backups: `/home/deck/homebrew/ThemeDeck-backup-4.0.1-hover` and installed `dist/index.js.pre-hoverfix`.
-- `README.md` is a detailed user guide organized by task, with the original screenshot, installation and upgrade steps, settings, storage, backups, and troubleshooting. It links to GitHub Releases for downloads and dated updates. `AGENTS.md` and `PROGRESS.md` are maintained on `main` starting after release commit `2032e13`.
+## Repository and worktree map
 
-## Outstanding
+Main project directory: `/Volumes/M4-external/Dropbox/Documents/decky-builds/ThemeDeck`.
+Current branch there: `chore/backlog-2026-12-tracker`; last commit before pause documentation `de5fedd` (previous tracker commit `d85b920`). This branch is local, not pushed. Source baseline is `main` at `2e6e990`.
 
-- 2026-12-29 full backlog mission started with owner authorization for ThemeDeck-only test deployments and GitHub PRs/comments, but no merges, releases, or issue closures. Persistent tracker and assignment ledger: `docs/backlog-2026-12/coordination.md`; issue inventory and device backup evidence are being prepared in the same directory. Safe device backup must precede deployments. Initial inventory contains 14 open issues.
-- Baseline backup completed and integrity verified at `/home/deck/homebrew/ThemeDeck-backup-2026-12-29-baseline` (plugin, settings, logs, data, 16 frontend preference keys). Rollback/evidence: `docs/backlog-2026-12/baseline.md`. Installed 4.1.0 is loaded; no deployment/restart performed. Privileged installation remains gated on interactive sudo authentication. Lead corrected rollback instructions to move displaced plugin outside Decky's plugin discovery directory.
-- Draft PRs #52 (Store routing/log spam), #53 (fractional skip), #54 (menu label), #55 (remember local folder) created; none merged. Combined first-three candidate `dbca2be` in `themedeck-test-batch` worktree passed build, skipLibCheck typecheck, 9 JS and 8/9 Python scripts (known assignment-date failure only); device staging underway, no install. #51 implementation `79b531b` completed with worker contract tests, independent verification pending. #38/#40 implementation underway. Tester response quality failed twice on first batch; lead inspected remaining route edge case, repaired `/themedeck/store` precedence, and reran exact-tree checks rather than repeatedly relaunching it. Detailed ledger and artifacts under `docs/backlog-2026-12/`.
+All worktrees below share this prefix:
+`/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/`
 
-- 2026-12-29 access check: GitHub API authenticated as `BrenticusMaximus` and confirmed read, push, and admin permissions on `BrenticusMaximus/ThemeDeck`. Owner established password-authenticated SSH control socket `~/.ssh/themedeck-control` to `192.168.0.241`, forwarding local port 18047 to CEF port 8080. Verified the master is running, remote `id -un` returns `deck`, and `/home/deck/homebrew/plugins/ThemeDeck` exists. Forwarded CEF target listing includes `Steam Big Picture Mode` and `SharedJSContext`; no interactive UI testing performed. Remote `hostname` command was unavailable. No device or GitHub changes made; existing untracked artifacts preserved. Owner-created tunnel left running for follow-up work; close when finished.
+| Worktree | Branch | HEAD | State / review artifact |
+|---|---|---|---|
+| `themedeck-store` | `fix/store-routing-log-spam` | `c30938b` | Clean, pushed; draft PR [#52](https://github.com/BrenticusMaximus/ThemeDeck/pull/52), #50 + routing portion #13 |
+| `themedeck-skip` | `fix/quarter-second-start-skip` | `493d582` | Clean, pushed; draft PR [#53](https://github.com/BrenticusMaximus/ThemeDeck/pull/53), #42 |
+| `themedeck-menu-label` | `ui/shorter-music-menu-label` | `7f949e6` | Clean, pushed; draft PR [#54](https://github.com/BrenticusMaximus/ThemeDeck/pull/54), #43 |
+| `themedeck-folder` | `feat/remember-music-folder` | `66d9b23` | Pushed draft PR [#55](https://github.com/BrenticusMaximus/ThemeDeck/pull/55); **uncommitted picker edits**, see below |
+| `themedeck-shelves` | `feat/deck-shelves-api-v5` | `79b531b` | Clean, pushed; draft PR [#56](https://github.com/BrenticusMaximus/ThemeDeck/pull/56), #51 |
+| `themedeck-volume` | `feat/volume-mixing-controls` | `27901bc` | Clean, pushed; draft PR [#57](https://github.com/BrenticusMaximus/ThemeDeck/pull/57), #38/#40 |
+| `themedeck-shortcuts` | `feat/non-steam-library-discovery` | `c48335a` | Clean, **local only**, no PR; adapted #32 for #23, original author credited |
+| `themedeck-media` | `feat/ambient-media-interruption` | `59ffcca` | Clean, **local only**, no PR; #12/#48 |
+| `themedeck-loop` | `feat/playlist-loop-points` | `2e6e990` | Clean; investigation only for #17, no implementation/tests |
+| `themedeck-test-batch` | `test/backlog-first-batch` | `dbca2be` | Clean, local combined store/skip/menu candidate only |
+| `themedeck-stage-device-dbca2be` | detached | `dbca2be` | Independent staging build, not a source branch |
 
-- No remaining work requested for #47. If testing a full install or upgrade later, use the release ZIP and verify the installed manifest separately from frontend behavior.
-- Investigate the assignment-date test independently. A previous handoff also noted missing hover detection in Deck Shelves `ds-card` rows; this was not retested in the #47 session. Do not confuse shelf-row hover detection with the verified context-menu integration.
+Worktrees use ignored `node_modules` symlinks to main dependencies. Use the local compiler, not `npx tsc` which can resolve an unrelated package. Temporary directory worktrees must be preserved or deliberately relocated before OS cleanup; local-only commits remain in Git branches but uncommitted files do not.
+
+**Unfinished edits:** `themedeck-folder/src/index.tsx` modified; new untracked `src/downloaded-music-picker.tsx`. This picker lists existing local downloaded audio via `get_song_storage`, supports pagination and assignment through `saveFromPath`; no new downloads. It is **not tested, built, committed or pushed**. Needs lifecycle/error/controller checks, tests, README and review. Existing folder-memory commit is separately tested.
+
+Pre-existing untracked `.baseline/`, archives, downloaded media, vendored tools and `release/` in main directory were untouched. Do not bulk-add them. Main ignored `dist/` was rebuilt during checks; do not confuse it with a staged artifact.
+
+## Implemented behavior and decisions (unmerged)
+
+- #50/#13 routing: only probe `SharedJSContext`, clear probe timers, concrete Home/Library/ThemeDeck routes override stale Store state. Lead fixed `/themedeck/store` precedence and added tests (`c30938b` after `760995f`).
+- #42: all three Start skip controls use 0.25-second steps, preserve decimals, keep 0–30 range; old mpg123 backend cannot seek and is documented.
+- #43: context-menu copy becomes **Choose Music...**; placement unchanged; Now Playing ThemeDeck-specific accessibility selector retained.
+- #13: remembers last backend-resolved local music folder, handles storage failure. Quick downloaded-audio picker remains unfinished.
+- #51: optional direct v4/v5 registration, no dependency added. v5 fields/aliases preserve source/filter/sort IDs. Upstream contract reference `@deck-shelves/api v5.0.0`, commit `9403759f85083a23180503b16722689895f95dbc`. Actual integration lifecycle callback is `onUnmount`; `onTeardown` is a client helper.
+- #38/#40: legacy Master override stays default; adds Multiply and Playlist priority plus game/ambient/Store scope multipliers default 100%. No >100% amplification. Scope 0 always mutes; playlist 0 can still be overridden in legacy mode (copy corrected by lead). Browser live updates; disabled backend playback applies on next start, no live parity claimed.
+- #23: adapts existing contributor PR #32 to current code, bounds/nesting-safe binary VDF parser, unsigned shortcut IDs, Linux/Windows discovery, optional launcher filtering and current assignment-skip guards. No actual music downloaded in tests.
+- #12/#48: opt-in Off/Pause/Mute external-media interruption for ambient/Store, document observers + 400ms poll, own audio excluded, teardown and user-pause safeguards. **Cross-origin Store webviews may be inaccessible; actual Store functionality is not yet established.**
+- #17: intended next approach is per-track loop start/end (reporter accepted loop points as alternative to intro sequencing), optional/default off, fractional precision, play intro once then interval, preserve playlist/settings; investigate/reuse PR #34 selectively. No code yet.
+- #15: Navidrome requires authorized library/specification/testing access; generic external-site music downloading is not included. Do not fetch protected music. Local/authorized user media and mocked tests are sufficient for safe implementation/testing.
+
+## Verification evidence and known failures
+
+- Baseline `2e6e990`: build passed; 6/6 JS scripts, 7/8 Python scripts passed. Existing `tests/assignment-dates.py:32` fails `assigned_at == 200`; playlist dedupe preserves the date on identical re-add. Do not hide or treat it as a new regression.
+- Combined `dbca2be`: lead build + `tsc --noEmit --skipLibCheck` passed, 9/9 JS and 8/9 Python scripts passed (same baseline failure). Device agent independently rebuilt exact commit with matching artifacts and focused tests.
+- Plain `tsc --noEmit` has a pre-existing missing `react-router` declaration in `@decky/api`; skipLibCheck passes. Record the distinction.
+- Worker reports shelves, volume, shortcuts and media builds/typechecks/all branch JS tests pass; Python has only known assignment-date failure where run. Lead reran shelves v4/v5 tests/typecheck and volume focused test/build/typecheck.
+- Initial tester produced two malformed/incomplete feature reports. Lead did not accept them as final approval and reran exact corrected candidate checks. A new independent tester was checking shelves/volume/shortcuts/media when pause requested; approval remains pending unless its checkpoint explicitly establishes otherwise.
+- **No new feature has completed live functional verification.** No test build installed by agents. Fractional Steam SliderField rendering, Store media visibility and v5 runtime lifecycle especially need live checks.
+- Evidence: `docs/backlog-2026-12/local-verification.md`, `baseline.md`, `first-batch-device.md`, `issues.md`, `coordination.md`. Raw full issue/PR snapshots in `docs/backlog-2026-12/issues/` are untracked local reference data, not automatically safe to publish.
+
+## Steam Deck baseline, backups and staged build
+
+- Last owner-supplied address `192.168.0.241`, SSH user `deck`. Owner created control socket `~/.ssh/themedeck-control`, CEF forward `127.0.0.1:18047` → Deck `127.0.0.1:8080`. Access must be rechecked on resume. Password is not stored here. Root-owned plugin installs require interactive sudo.
+- Known-good installed version remains **4.1.0** with prior #47 frontend patch, not full release 4.2.1. Last direct lead check after “continue”: installed frontend SHA-256 `4d979a556d565dc40a4dd99f0298320d847b52859322329776b392d810d266e0`, loader active. Owner has not confirmed running the install command.
+- Verified baseline backup: `/home/deck/homebrew/ThemeDeck-backup-2026-12-29-baseline`. Contains plugin/settings/logs/data tar archives and 16 `themedeck:*` preference keys, checksums/manifests. Settings archive ~402MB; ~16GB free. Private contents not printed.
+- Rollback documented in `docs/backlog-2026-12/baseline.md`: fail-fast, preserve current settings/preferences, move displaced plugin **outside** discovery directory, verify hashes/ownership; retain displaced data until owner confirms. No restore drill performed.
+- Read-only live observations: loader journal had thousands of increasing `ValueError is not JSON serializable` errors, matching #50's symptom (not proof of sole cause). Home route `/library/home`; actual Store route `/steamweb`; wrapper stays `/index.html`. Candidate relies on existing fallback for `/steamweb`, which must be verified. Device returned to Home; no games launched.
+- Exact candidate staged at `/home/deck/homebrew/ThemeDeck-staging-2026-12-29-dbca2be`, outside discovery. Frontend SHA-256 `7fb97f0b6fe3a8336d2d74f196f609a562865170cdd80c8682230eb96bcafc15`; backend `104da7f1bbcc38be9381d1766ee00f6460ba2787359b969cbc0586d96882f584`.
+- Reviewed installer `install-first-batch.sh` verifies expected baseline/payload/backup hashes, preserves settings, creates timestamped preinstall plugin archive in `/home/deck/homebrew/ThemeDeck-install-backups`, installs seven ThemeDeck files, restarts loader. It has not run. Script SHA-256 `9c4caa257b44c03f810986b43d2f10d9cf66e8a2213e4695556d320f459d93ed`.
+- Owner was given the following command, but **do not execute while paused**:
+  `ssh -t -S ~/.ssh/themedeck-control deck@192.168.0.241 'bash /home/deck/homebrew/ThemeDeck-staging-2026-12-29-dbca2be/install-first-batch.sh'`
+- At pause the lead sent `ssh -S ~/.ssh/themedeck-control -O exit deck@192.168.0.241`; response: `Exit request sent.` The control connection/tunnel was closed. Re-establish interactive SSH and forwarding with fresh CEF target IDs on resume; the earlier install command alone will not recreate the forwarding.
+
+## Reporter communication and real blockers
+
+- #21: asked exact double-song trigger, simultaneous vs sequential playback, version and sanitized diagnostics: comment `8201258718`.
+- #19: asked launch setting/version/timing and sanitized diagnostics: comment `8201259019`.
+- #15: asked server/API/authentication, HTTPS and streaming/offline caching preferences; no credentials/private URLs requested: comment `8201259304`.
+- #51: acknowledged contributor offer and requested existing branch to avoid duplication: comment `8201359970`.
+- No reporter replies checked since these posts; re-read comments on resume. #21/#19 remain unreproduced. #15 lacks authorized test-library access/spec.
+- Live installation gated on owner interactive sudo; API v5 live testing may require another plugin version change, which needs separate explicit owner approval. Cross-origin Store media observability may block full #48 behavior. >100% amplification is deliberately deferred pending decision.
+
+## Agent checkpoints / resume order
+
+- Device verifier `ses_d3c3209adffeLgA4iohiRhS1xf`: backup and staging complete, device ownership released.
+- Original worker `ses_d3c31f220ffek9eDUwTyK5XmQ3`: inventory/store/shelves/volume complete, idle.
+- Shortcut/loop worker `ses_d3c2392caffe3FqZHhozPNueXK`: shortcut commit complete; loop task stopped, **no edits**, HEAD `2e6e990`.
+- Media worker `ses_d3c22ea40ffeDrsbH38eRu3c61`: media commit complete, idle.
+- Initial tester `ses_d3c2f7185ffe4xEXoVsMAKq2HQ`: baseline review useful; feature final reports unreliable, do not reuse as approval.
+- Independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9`: stopped. Checkpoint saved in `docs/backlog-2026-12/independent-features.md`. Read full selected issues and upstream v5 contract, reviewed shelves source/diff with no confirmed defect (teardown/remount nuance unverified). **No tests/build/typechecks run and no PASS/FAIL issued**; volume/shortcuts/media source review not yet done. All agents now idle/stopped.
+
+When owner resumes:
+1. Read this file, AGENTS, ledger/evidence; verify worktree status and latest issue/PR comments. Do not lose uncommitted folder-picker edits.
+2. Complete independent checks on exact feature commits; repair once per defect then lead review. No repeated failed-agent relaunches.
+3. Confirm whether owner installed staged candidate; verify hashes before any UI test. Serialize device access. Preserve/restorably snapshot any test preference changes.
+4. Complete first-batch live acceptance (log rate, `/steamweb` Store→Home, fractional controls, three context menus). Restore temporary state; record actual evidence, not build/install claims.
+5. Finish quick picker; review/push shortcuts and media as draft PRs only after checks; implement loop points; address Navidrome when authorized access/spec available; revisit #21/#19 replies.
+6. Assemble later test candidate carefully: all feature branches share baseline and touch `src/index.tsx`, so expect conflicts. Do not merge PRs automatically.
+
+## Prior stable history
+
+v4.2.1 release/tag `2032e13` was published before this session; local archive `ThemeDeck-v4.2.1.zip`. #47 Home/Library/game-gear menu fix was previously live-verified and closed. Original device frontend backup `/var/tmp/themedeck-pre-47.js`; older `/home/deck/homebrew/ThemeDeck-backup-4.0.1-hover`. `README.md` is the detailed task-oriented guide. Older `ds-card` hover detection concern remains unverified and separate from context-menu integration.
