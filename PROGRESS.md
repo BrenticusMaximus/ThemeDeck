@@ -5,7 +5,7 @@ Read `AGENTS.md` and this file first. Owner requested a second pause. Do not res
 ## Active resume — all tests/fixes (2026-12-29)
 
 - Guards branch `9be0a4d` independently PASS (`docs/backlog-2026-12/guards-verification.md`), pushed, draft PR **[#61](https://github.com/BrenticusMaximus/ThemeDeck/pull/61)** created. No live timing/Deck verification yet; #21 still awaits reporter reproduction.
-- Integration candidate worktree `themedeck-integration`, branch `integration/backlog-2026-12` at **`b2728b9`** combines reviewed commits for store/skip/menu/folder/shelves/volume/shortcuts/media/loop/guards/generic (excluding Navidrome not yet finished). Conflict resolutions manual in README/main/frontend; full integration tests running. No push/deploy/navidrome yet.
+- Integration candidate worktree `themedeck-integration`, branch `integration/backlog-2026-12` (after syntax-fix commit) combines reviewed commits for store/skip/menu/folder/shelves/volume/shortcuts/media/loop/guards/generic (excluding Navidrome not yet finished). After removing a duplicated brace from shortcuts conflict resolution, build, skipLibCheck typecheck and all 20 JS scripts passed; all prior Python integration scripts passed except known assignment-dates failure. No push/deploy/navidrome yet.
 - Generic URL branch `fc119a8` local; independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9` verifying; Navidrome worker `ses_d3c113ef3ffe7Oh4s4e0L9snKG` still active. SSH socket absent; no live work.
 
 
