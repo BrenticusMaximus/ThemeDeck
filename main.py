@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import html as html_lib
+import ipaddress
 import json
 import math
 import os
@@ -1383,7 +1384,7 @@ class Plugin:
 
     async def _prepare_youtube_preview(self, video_url: str) -> dict[str, Any]:
         yt_dlp = await self._require_yt_dlp_invocation()
-        normalized_url = self._normalize_youtube_url(video_url)
+        normalized_url = self._normalize_download_url(video_url)
         video_id = self._extract_youtube_video_id(normalized_url)
         preview_key = re.sub(r"[^A-Za-z0-9_-]+", "_", video_id or "preview")[:80]
         preview_dir = self._preview_dir / preview_key
@@ -1407,7 +1408,7 @@ class Plugin:
             # MP3 postprocessor, which needs system ffmpeg/ffprobe after OS updates.
             "--ignore-config",
             "--format",
-            "bestaudio[ext=m4a]",
+            self._media_format_selector(normalized_url),
             "--fixup",
             "never",
             "--restrict-filenames",
@@ -1472,7 +1473,7 @@ class Plugin:
         if app_id <= 0 and app_id not in (-1, -2):
             raise ValueError("Invalid app id")
 
-        normalized_url = self._normalize_youtube_url(video_url)
+        normalized_url = self._normalize_download_url(video_url)
         video_id = self._extract_youtube_video_id(normalized_url)
         key = self._global_track_key if app_id == -1 else self._store_track_key if app_id == -2 else str(app_id)
         if skip_if_existing and self._assignment_has_existing_track(key):
@@ -1496,7 +1497,7 @@ class Plugin:
             # MP3 postprocessor, which needs system ffmpeg/ffprobe after OS updates.
             "--ignore-config",
             "--format",
-            "bestaudio[ext=m4a]",
+            self._media_format_selector(normalized_url),
             "--fixup",
             "never",
             "--restrict-filenames",
@@ -2464,6 +2465,45 @@ class Plugin:
         if host not in {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}:
             raise ValueError("Only YouTube links are supported")
         return candidate
+
+    def _normalize_download_url(self, value: str) -> str:
+        """Allow YouTube and public http(s) media URLs; never local files/schemes."""
+        try:
+            return self._normalize_youtube_url(value)
+        except ValueError:
+            pass
+        candidate = (value or "").strip()
+        if not candidate:
+            raise ValueError("Media URL is required")
+        parsed = urllib.parse.urlparse(candidate)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Enter a public http(s) media URL")
+        if parsed.username or parsed.password:
+            raise ValueError("URLs with embedded credentials are not supported")
+        hostname = parsed.hostname.rstrip(".").lower()
+        if hostname == "localhost" or hostname.endswith(".localhost"):
+            raise ValueError("Local network URLs are not supported")
+        try:
+            address = ipaddress.ip_address(hostname)
+            if (address.is_private or address.is_loopback or address.is_link_local
+                    or address.is_reserved or address.is_multicast or address.is_unspecified):
+                raise ValueError("Local or private network URLs are not supported")
+        except ValueError as error:
+            if str(error).startswith("Local or private"):
+                raise
+        return candidate
+
+    @staticmethod
+    def _is_youtube_url(value: str) -> bool:
+        host = (urllib.parse.urlparse(value).netloc or "").lower().split("@")[-1].split(":")[0]
+        return host.removeprefix("www.") in {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+    def _media_format_selector(self, normalized_url: str) -> str:
+        if self._is_youtube_url(normalized_url):
+            return "bestaudio[ext=m4a]"
+        # Bandcamp and similar supported sites may offer mp3/ogg/flac instead
+        # of m4a. Prefer browser-playable audio without invoking ffmpeg.
+        return "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=ogg]/bestaudio[ext=flac]/bestaudio"
 
     def _extract_youtube_video_id(self, value: str) -> str:
         parsed = urllib.parse.urlparse(value)
