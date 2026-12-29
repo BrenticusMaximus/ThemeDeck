@@ -2,6 +2,32 @@
 
 Read `AGENTS.md` and this file first. Owner requested a second pause. Do not resume implementation, testing, deployment or GitHub mutations until asked. Orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees.
 
+## PAUSED AGAIN — checkpoint after all-features resume
+
+Owner requested pause. Do not resume implementation/testing/deploy/GitHub actions until asked. All agents were told to stop; preserve worktrees (especially Navidrome partial file).
+
+### Completed local work / draft PRs (none merged, released, closed, or installed on Deck)
+- Draft PRs **#52–#62** exist. #52 store routing/log spam (`c30938b`), #53 fractional skip (`493d582`), #54 Choose Music label (`7f949e6`), #55 folder memory + downloaded picker (`0427ea4`), #56 Deck Shelves v5 (`79b531b`), #57 volume modes/scope levels (`27901bc`), #58 non-Steam discovery (`c48335a`), #59 media interruption repair (`6346d37`), #60 loop points (`d2ed8e3`), #61 launch/auto-download guards (`9be0a4d`), #62 public direct media URLs (`4d31364`).
+- Independent local PASS evidence saved: `docs/backlog-2026-12/independent-features.md`, `loop-verification.md`, `guards-verification.md`, `generic-url-verification.md`. Media repair and loop overflow defects were reproduced and repaired; generic URL scheme/local-host/cache-collision defects were reproduced and repaired. All branches report build/typecheck and branch tests passing; only known `tests/assignment-dates.py:32` failure remains.
+- Integration worktree `themedeck-integration`, branch `integration/backlog-2026-12` at **`76fc36b`** includes all above except Navidrome. Build, local `tsc --noEmit --skipLibCheck`, 20 JS scripts and Python scripts (except known assignment-dates failure) passed after resolving conflicts. Independent integration conflict-resolution review was started by tester but paused before verified result; inspect its checkpoint/evidence. Integration branch local only; no push/deploy.
+- Feature-specific limits: #48 Store cross-origin media visibility unverified (no live test); #21 needs reporter reproduction though guard added; #19 local test is static/mocked timing only; #15 Navidrome remains incomplete; #17 backend player unsupported/documented; #51 needs live v5 host verification; >100% volume boost intentionally deferred.
+
+### Navidrome #15 partial (not complete, not integrated)
+- Worktree `themedeck-navidrome`, branch `feat/navidrome-library` from `2e6e990`; **uncommitted `main.py` only** with ~134 lines partial helpers (URL validation, constants, credential/HTTP groundwork). No frontend/UI/tests/commit/build result yet. Worker stopped/pausing; preserve this file. Lead must inspect/continue or relaunch bounded Navidrome implementation after resume; do not overwrite partial work.
+- Generic non-YouTube links partial of #15 is complete in branch/PR #62.
+
+### Device status
+- SSH control socket `~/.ssh/themedeck-control` was absent throughout this resume; **no live device command or UI test performed**. Owner must recreate interactive tunnel:
+  `ssh -M -S ~/.ssh/themedeck-control -o ControlPersist=30m -fN -L 127.0.0.1:18047:127.0.0.1:8080 deck@192.168.0.241`
+- Previous baseline backup remains `/home/deck/homebrew/ThemeDeck-backup-2026-12-29-baseline`; old `dbca2be` stage `/home/deck/homebrew/ThemeDeck-staging-2026-12-29-dbca2be` was never installed/confirmed. Do not install old stage for new integration; create new hash-verified stage after Navidrome/final candidate.
+- Known installed baseline remains 4.1.0 with prior #47 patch at last direct check; no settings/assignments changed.
+
+### Next actions on resume
+1. Read AGENTS/PROGRESS, inspect Navidrome checkpoint and integration-review checkpoint/evidence, preserve all worktrees.
+2. Finish/verify Navidrome safely (no real credentials/music; mocked tests), integrate into `themedeck-integration`, rerun build/typecheck/all tests.
+3. Reconnect Deck tunnel/interactive sudo, recheck baseline hashes, create new ThemeDeck-only staging/install script with current hashes and rollback backup; run live acceptance for first batch and later features, restoring settings/preferences and recording actual evidence.
+4. Revisit #21/#19 reporter questions, #15 live/authorized library requirements, #48 accessible Store media; do not merge/release/close without owner approval.
+
 ## Active resume — all tests/fixes (2026-12-29)
 
 - Guards branch `9be0a4d` independently PASS (`docs/backlog-2026-12/guards-verification.md`), pushed, draft PR **[#61](https://github.com/BrenticusMaximus/ThemeDeck/pull/61)** created. No live timing/Deck verification yet; #21 still awaits reporter reproduction.
