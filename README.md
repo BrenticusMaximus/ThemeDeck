@@ -33,7 +33,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
   - **Master override (legacy, default):** at master 100%, playlist volume is used; below 100%, master replaces playlist volume.
   - **Multiply:** master × scope level × playlist volume.
   - **Playlist priority:** a playlist volume below 100% replaces master; at 100%, master is used.
-  Scope level multiplies the result of the selected mode. All ThemeDeck volume levels are capped at 100%; boosting above 100% is not included pending a separate decision. Setting a scope level or playlist volume to 0 mutes that music.
+  Scope level multiplies the result of the selected mode. All ThemeDeck volume levels are capped at 100%; boosting above 100% is not included pending a separate decision. A scope level of 0 always mutes that music. Playlist volume 0 mutes in Multiply and Playlist priority modes; in legacy mode, master below 100% still overrides playlist volume.
 
 ## Choose when music plays
 
