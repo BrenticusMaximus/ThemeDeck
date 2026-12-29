@@ -28,7 +28,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 ## Build and adjust playlists
 
 - **Add, reorder, or remove songs.** Games, global ambient music, and Store music each support playlists with no fixed song limit. Use the arrows beside a song to change its position. Removing an assignment keeps its file.
-- **Choose how a playlist plays.** Songs advance in order. Enable **Loop playlist** to start again after the last song, or disable it to play through once. **Start skip** skips the first 0–30 seconds of each song, useful for quiet intros.
+- **Choose how a playlist plays.** Songs advance in order. Enable **Loop playlist** to start again after the last song, or disable it to play through once. **Start skip** skips the first 0–30 seconds of each song, useful for quiet intros. Bulk automatic assignment skips a game as soon as it has an existing assignment and prevents a manual choice made during a download from being replaced or duplicated; manual **Download & Add** still appends intentionally.
 - **Balance volume.** Set volume per game, ambient playlist, or Store playlist. At 100%, **Master volume override** respects those individual levels; below 100%, it plays all ThemeDeck music at the selected master level.
 
 ## Choose when music plays
@@ -39,7 +39,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 | **Home or Library tiles** | Enable **Play music when hovering over a game** to hear a theme when you highlight a tile with a controller or hover with a mouse. This is off by default and independent of game-page autoplay. A short delay avoids changing songs with every tile as you scroll. Hover detection covers Steam’s own rows, not Deck Shelves rows. |
 | **Steam menus** | Enable the **global/ambient track** and assign a playlist for non-game pages and games without their own music. Choose whether interrupted ambient music stops, pauses, or stays muted until you return. |
 | **Steam Store** | Enable a separate **store track** to give the Store its own playlist. You can also disable global/ambient music in the Store without disabling it elsewhere. |
-| **Launching or running a game** | Choose when ThemeDeck stops: at launch start or launch finish. **Allow music while games/apps run in the background** lets music play when you return to the full Steam menu. It is off by default; returning to gameplay stops the music, and opening a side overlay does not restart it. |
+| **Launching or running a game** | Choose when ThemeDeck stops: at launch start or launch finish. Launch-start detection polls more frequently and stops immediately without a fade, so fast-loading games do not leave music trailing for a second or more. **Allow music while games/apps run in the background** lets music play when you return to the full Steam menu. It is off by default; returning to gameplay stops the music, and opening a side overlay does not restart it. |
 | **Desktop Mode or sleep** | ThemeDeck stays silent in Desktop Mode and releases its audio resources during sleep so playback can resume after wake. |
 
 ### Now Playing card and visualizer
