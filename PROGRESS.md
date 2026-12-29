@@ -4,6 +4,12 @@ Read `AGENTS.md` and this file first. Owner requested a second pause. Do not res
 
 ## Active resume — all tests/fixes (2026-12-29)
 
+- Guards branch `9be0a4d` independently PASS (`docs/backlog-2026-12/guards-verification.md`), pushed, draft PR **[#61](https://github.com/BrenticusMaximus/ThemeDeck/pull/61)** created. No live timing/Deck verification yet; #21 still awaits reporter reproduction.
+- Integration candidate worktree `themedeck-integration`, branch `integration/backlog-2026-12` at **`b2728b9`** combines reviewed commits for store/skip/menu/folder/shelves/volume/shortcuts/media/loop/guards/generic (excluding Navidrome not yet finished). Conflict resolutions manual in README/main/frontend; full integration tests running. No push/deploy/navidrome yet.
+- Generic URL branch `fc119a8` local; independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9` verifying; Navidrome worker `ses_d3c113ef3ffe7Oh4s4e0L9snKG` still active. SSH socket absent; no live work.
+
+
+
 Owner resumed with all prior testing/fixes requested; orchestrator and subagents remain GPT-6.1 Sol Low / DeepSeek V4.1 Flash 1214. All prior pause details below remain reference unless superseded.
 
 - Loop overflow repaired at **`d2ed8e3`** on `feat/playlist-loop-points` (independent PASS saved `docs/backlog-2026-12/loop-verification.md`; pushed, draft PR **[#60](https://github.com/BrenticusMaximus/ThemeDeck/pull/60)**) (validates max 24h/pre/post-quantization finite range); worker reports full branch checks pass except known assignment-date failure. Independent loop tester rechecking exact commit, evidence `docs/backlog-2026-12/loop-verification.md`.
