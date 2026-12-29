@@ -2,6 +2,11 @@
 
 Read `AGENTS.md` and this file first. Owner requested a second pause. Do not resume implementation, testing, deployment or GitHub mutations until asked. Orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees.
 
+## RESUMED — Navidrome backend + integration completion (2026-12-29)
+
+- Owner resumed again. SSH control socket still absent at resume check; no live work.
+- Navidrome worker `ses_d3c113ef3ffe7Oh4s4e0L9snKG` resumed with narrowed BACKEND-ONLY scope in `themedeck-navidrome` (existing partial main.py preserved). Needs backend callables/settings/auth/search/download/assign, tests, focused commit; frontend remains next.
+- Integration branch `themedeck-integration` advanced to **`d5ab67c`** (generic format README fix after review); generic branch PR #62 updated via `b9ded00`. Independent tester `ses_d3c1b5002ffe8wTgA0TCkwP5t9` resumed bounded integration interaction review writing `docs/backlog-2026-12/integration-review.md`. No live/install.
 ## PAUSED AGAIN — checkpoint after all-features resume
 
 Owner requested pause. Do not resume implementation/testing/deploy/GitHub actions until asked. All agents were told to stop; preserve worktrees (especially Navidrome partial file).
