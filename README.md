@@ -19,6 +19,8 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 2. Choose **Browse local files** to assign your own audio, or search YouTube. The search starts with the game’s name; edit it if you want a different soundtrack. Results show the uploader and duration when available, and highlight a result that is already assigned. Results with a known duration over 15 minutes are filtered out.
 3. Use **Play Preview** to listen before choosing. **Download** assigns the first song; **Download & Add** appends another without replacing the existing playlist. With a controller, use left/right to move between results, up/down to pick an action, **A** to activate it, and **B** to go back.
 
+In **Local files**, **Reuse downloaded music** lists existing ThemeDeck audio downloads for quick assignment to a game, ambient, or Store playlist without downloading again. Duplicate names show their storage ID. The local browser remembers the last resolved folder across chooser pages; unavailable folders use the backend's normal fallback. Selecting a download adds it to the playlist and keeps existing songs.
+
 ### Set up YouTube search, previews, and downloads
 
 Use **Install YouTube support**, **Set up YouTube support**, or **Update YouTube support** in ThemeDeck, depending on what the chooser shows. ThemeDeck checks the downloader (`yt-dlp`) and its JavaScript runtime (Deno), installs missing support, and reports their status. Setup also supports Windows. Previews are cached locally; new downloads use M4A without requiring an MP3 conversion. Existing MP3 assignments still work.
