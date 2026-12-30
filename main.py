@@ -4,12 +4,14 @@ import asyncio
 import base64
 import hashlib
 import html as html_lib
+import ipaddress
 import json
 import math
 import os
 import platform
 import re
 import shutil
+import socket
 import ssl
 import sys
 import subprocess
@@ -1101,7 +1103,7 @@ class Plugin:
 
     async def _prepare_youtube_preview(self, video_url: str) -> dict[str, Any]:
         yt_dlp = await self._require_yt_dlp_invocation()
-        normalized_url = self._normalize_youtube_url(video_url)
+        normalized_url = self._normalize_download_url(video_url)
         video_id = self._extract_youtube_video_id(normalized_url)
         preview_key = re.sub(r"[^A-Za-z0-9_-]+", "_", video_id or "preview")[:80]
         preview_dir = self._preview_dir / preview_key
@@ -1125,7 +1127,7 @@ class Plugin:
             # MP3 postprocessor, which needs system ffmpeg/ffprobe after OS updates.
             "--ignore-config",
             "--format",
-            "bestaudio[ext=m4a]",
+            self._media_format_selector(normalized_url),
             "--fixup",
             "never",
             "--restrict-filenames",
@@ -1169,7 +1171,7 @@ class Plugin:
             raise ValueError("Invalid app id")
 
         yt_dlp = await self._require_yt_dlp_invocation()
-        normalized_url = self._normalize_youtube_url(video_url)
+        normalized_url = self._normalize_download_url(video_url)
         video_id = self._extract_youtube_video_id(normalized_url)
         key = self._global_track_key if app_id == -1 else self._store_track_key if app_id == -2 else str(app_id)
         app_download_dir = self._downloads_dir / ("global" if app_id == -1 else "store" if app_id == -2 else str(app_id))
@@ -1189,7 +1191,7 @@ class Plugin:
             # MP3 postprocessor, which needs system ffmpeg/ffprobe after OS updates.
             "--ignore-config",
             "--format",
-            "bestaudio[ext=m4a]",
+            self._media_format_selector(normalized_url),
             "--fixup",
             "never",
             "--restrict-filenames",
@@ -2115,7 +2117,69 @@ class Plugin:
             raise ValueError("Only YouTube links are supported")
         return candidate
 
+    def _validate_public_host(self, hostname: str) -> None:
+        hostname = hostname.rstrip(".").lower()
+        if (hostname == "localhost" or hostname.endswith((".localhost", ".local", ".localdomain", ".internal"))):
+            raise ValueError("Local network URLs are not supported")
+        try:
+            packed = socket.inet_aton(hostname)
+            addresses = [ipaddress.ip_address(socket.inet_ntoa(packed))]
+        except OSError:
+            try:
+                address = ipaddress.ip_address(hostname)
+                addresses = [address]
+            except ValueError:
+                try:
+                    addresses = [
+                        ipaddress.ip_address(info[4][0])
+                        for info in socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+                    ]
+                except (OSError, UnicodeError) as error:
+                    raise ValueError("Could not resolve the media host safely") from error
+        if not addresses:
+            raise ValueError("Could not resolve the media host safely")
+        for address in addresses:
+            if (address.is_private or address.is_loopback or address.is_link_local
+                    or address.is_reserved or address.is_multicast or address.is_unspecified
+                    or (address.version == 4 and address in ipaddress.ip_network("100.64.0.0/10"))):
+                raise ValueError("Local or private network URLs are not supported")
+
+    def _normalize_download_url(self, value: str) -> str:
+        """Allow YouTube and public http(s) media URLs; never local files/schemes."""
+        candidate = (value or "").strip()
+        if not candidate:
+            raise ValueError("Media URL is required")
+        parsed = urllib.parse.urlparse(candidate)
+        if candidate.startswith("//") or not parsed.scheme:
+            # Bare YouTube domain/ID forms remain supported only without a foreign scheme.
+            try:
+                youtube_candidate = self._normalize_youtube_url(candidate)
+            except ValueError as error:
+                raise ValueError("Enter a public http(s) media URL") from error
+            parsed = urllib.parse.urlparse(youtube_candidate)
+            candidate = youtube_candidate
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Enter a public http(s) media URL")
+        if parsed.username or parsed.password:
+            raise ValueError("URLs with embedded credentials are not supported")
+        self._validate_public_host(parsed.hostname)
+        return candidate
+
+    @staticmethod
+    def _is_youtube_url(value: str) -> bool:
+        host = (urllib.parse.urlparse(value).netloc or "").lower().split("@")[-1].split(":")[0]
+        return host.removeprefix("www.") in {"youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+    def _media_format_selector(self, normalized_url: str) -> str:
+        if self._is_youtube_url(normalized_url):
+            return "bestaudio[ext=m4a]"
+        # Bandcamp and similar supported sites may offer mp3/ogg/flac instead
+        # of m4a. Prefer browser-playable audio without invoking ffmpeg.
+        return "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=ogg]/bestaudio[ext=flac]/bestaudio[ext=wav]/bestaudio[ext=aac]"
+
     def _extract_youtube_video_id(self, value: str) -> str:
+        if not self._is_youtube_url(value):
+            return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
         parsed = urllib.parse.urlparse(value)
         host = parsed.netloc.lower()
         if host.startswith("www."):
