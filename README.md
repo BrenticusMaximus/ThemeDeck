@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **v4.3.0 highlight: Deck Shelves support—including hover music!** Hear a game's assigned music as you hover over games in Deck Shelves. Enable **Play music when hovering over a game** in ThemeDeck (off by default) and assign music to the games you want to hear. This release also adds Deck Shelves API v5 integration while retaining v4 compatibility, with music-based shelves, filters, and sorting. [See the v4.3.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0).
+> **v4.3.0 highlight: Deck Shelves support, including hover music!** Hear a game's assigned music as you hover over games in Deck Shelves. Enable **Play music when hovering over a game** in ThemeDeck (off by default) and assign music to the games you want to hear. This release also adds Deck Shelves API v5 integration while retaining v4 compatibility, with music-based shelves, filters, and sorting. [See the v4.3.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
