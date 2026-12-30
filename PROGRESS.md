@@ -1,8 +1,38 @@
-# ThemeDeck handoff — 2026-12-29 — PAUSED AGAIN BY OWNER
+# ThemeDeck handoff — 2026-12-30 — ThemeDeck v4.3.0 released
 
-Read `AGENTS.md` and this file first. Owner requested a second pause. Do not resume implementation, testing, deployment or GitHub mutations until asked. Orchestrator remains GPT-6.1 Sol Low. Preserve all worktrees.
+Read `AGENTS.md` and this file first. Owner resumed work on 2026-12-30 with Deck address `192.168.0.249`; #43 remains intentionally untouched.
 
-## RESUMED — Navidrome backend + integration completion (2026-12-29)
+## Released v4.3.0 (2026-12-30)
+
+- Release commit `2c64b1e` ("Release ThemeDeck v4.3.0 with backlog fixes and features") bumped package to `4.3.0`, updated README/CHANGELOG, stamped build `2026-12-30-112758-EST`, and was pushed to `main` and `integration/backlog-2026-12`.
+- Tag `v4.3.0` pushed; GitHub release published as Latest: https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0 with asset `ThemeDeck-v4.3.0.zip` (691,429 bytes, SHA-256 `984e44f69fe2701aa152ba35ae331ba0ee0ff68bb8c6a69f6761628faf2e4292`).
+- Local release build: `npm run build`, `./node_modules/.bin/tsc --noEmit --skipLibCheck`, **19/19 JS** test scripts, and **13/14 Python** test scripts passed; only the known baseline `tests/assignment-dates.py:32` failure remains. `release/ThemeDeck-v4.3.0.zip` validated with `unzip -tq`; copy saved at repo root as `ThemeDeck-v4.3.0.zip`.
+- Draft PRs #52–#63 remain open/draft; no PRs were merged/closed and no issues were closed. `#43` label stays **Choose ThemeDeck music...**. Future GitHub comments should use first-person casual voice ("I", not "we").
+
+## Steam Deck live state and verification (2026-12-30, `192.168.0.249`)
+
+- Installed exact v4.3.0 payload via staging installer `/home/deck/homebrew/ThemeDeck-staging-2026-12-30-v4.3.0` after verifying payload/helper/baseline/installed hashes. Installed hashes: `package.json 381d6e9d…`, `dist/index.js d7c8fe0c…`, `main.py 54858a89…`; `plugin_loader` active; preinstall backup `/home/deck/homebrew/ThemeDeck-install-backups/ThemeDeck-plugin-preinstall-20261230-112900.tar.gz`. Baseline backup `/home/deck/homebrew/ThemeDeck-backup-2026-12-29-baseline` intact.
+- After all tests the Deck was returned to Home `/routes/library/home` with Quick Access closed. Settings combined hash `ba4f4d63597b6c6b24fa3b3d4b3eb66767b0da34bd2b843273e69569b77e79fa` and prefs hash `12045a0a78cc8b544602f4a50976200f3b32c6222de7504e298ddec71f62b12f` match baseline. Test-only Navidrome mock server/settings/download, temporary track assignment, media element, and prefs changes were cleaned up; no credentials are stored in docs.
+- Live CEF verification on the installed build:
+  - ThemeDeck 4.3.0 panel renders (build `2026-12-30 11:27:58 EST`); shows non-Steam discovery (213 library games incl. 12 non-Steam), volume modes/scope levels, media interruption, launch/background controls, error-log diagnostics.
+  - Global music chooser opened: assigned song, **Loop points** editor (Loop section, song length 436.25s), **Reuse downloaded music** picker, Navidrome library/settings UI, and local browser remembering `themedeck:lastLocalMusicDirectory=/home/deck` (key removed during baseline restore). `Done` returned Home.
+  - Deck Shelves v5 host (`version:5`, `contractVersion:5.0.0`): ThemeDeck data provider `themedeck` and shelf sources `themedeck.with-music`, `themedeck.without-music`, `themedeck.recent-music` registered live.
+  - Volume mode click persisted `themedeck:volumeMode=multiply` (then restored).
+  - Store→Home routing: Store `/routes/steamweb` logged `storeSignal:true`; Home `/routes/library/home` logged `storeSignal:false`.
+  - Media interruption live: external audio paused global ambient with `media_interruption_started` (`mode:pause`) and removing it resumed at saved `7.684697s` with `media_interruption_restored` (1% master test, restored).
+  - Navidrome live against temporary local mock Subsonic server: configure/save, token-auth ping, search3, download, cache hit, `navidrome.json` mode 600, password absent from ThemeDeck log, clear settings; all cleanup verified.
+  - Log spam: ThemeDeck's own log has no `ValueError` errors and its bundle only probes `SharedJSContext`; remaining plugin_loader `ValueError` traffic correlates with another installed plugin (`FriendsBar`, which still probes the old eight tab names) and is outside ThemeDeck scope.
+- GitHub comments posted (casual first-person): #15 https://github.com/BrenticusMaximus/ThemeDeck/issues/15#issuecomment-8227787289, #19 https://github.com/BrenticusMaximus/ThemeDeck/issues/19#issuecomment-8227787646, #21 https://github.com/BrenticusMaximus/ThemeDeck/issues/21#issuecomment-8227787978, #48 https://github.com/BrenticusMaximus/ThemeDeck/issues/48#issuecomment-8227788249, #50 https://github.com/BrenticusMaximus/ThemeDeck/issues/50#issuecomment-8227788598, #51 https://github.com/BrenticusMaximus/ThemeDeck/issues/51#issuecomment-8227788902.
+
+## Remaining limits / next steps
+
+- #48: Store content lives in separate cross-origin CEF target; accessible media interruption works, Store video observation remains a documented architecture blocker. #12 shares that limit.
+- #15: Navidrome was live-tested against a mock server only; real server/library and generic yt-dlp site coverage still need reporter testing. #51: v5 registration verified live, full shelf-editing UX not independently live-tested.
+- #19/#21: launch-stop and duplicate-assignment guards implemented/unit-tested; reporter still needs to confirm against v4.3.0 with exported logs if symptoms persist.
+- All other open issues are covered in v4.3.0 except #43 (deliberately unchanged). No issue closures or PR merges without owner approval; follow up on reporter responses and decide PR disposition.
+- Worktree release artifacts live under `/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/themedeck-integration` (branch `integration/backlog-2026-12`); temp worktrees were reclaimed by OS earlier, branches remain in Git. Untracked archives/media/tools in the main directory remain untouched.
+
+## Historical checkpoint — 2026-12-29 (superseded by v4.3.0 release above)
 
 - **Owner decision #43:** keep **Choose ThemeDeck music...** (identifies plugin). Reverted `7f949e6` on menu-label branch (`95545fa`) and integration branch (`224f4aa`); PR #54 commented not to merge; #43 remains open for owner disposition. `AGENTS.md`/README/source label restored to original. Device-verifier built/verified `224f4aa` locally and prepared local stage `/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/ThemeDeck-staging-2026-12-29-224f4aa-local`; **remote restage blocked: Deck unreachable** (socket missing, SSH/ping timeout, CEF refused). Prior `7f49891` install status unverified. Wake Deck/recreate tunnel then retry staging; do not use old `7f49891` command.
 - **#48 confirmed architecture blocker:** device-verifier read-only probe at Store `/steamweb` found SharedJSContext/main/focused documents have zero `audio/video`, zero `webview/iframe/embed/object`; focused `m_StoreBrowser` is native with no accessible `document`; Store content lives in separate cross-origin CEF target `Welcome to Steam` (`https://store.steampowered.com/`). Current media-interruption cannot observe Store video under this isolation; document as genuine blocker (not merely unverified). Returned Home; settings untouched. Evidence `docs/backlog-2026-12/full-candidate-device.md`.
