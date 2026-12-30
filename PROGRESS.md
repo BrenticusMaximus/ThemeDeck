@@ -1,12 +1,12 @@
 # ThemeDeck handoff — 2026-12-30
 
-## v4.3.1 release preparation (owner authorized)
+## v4.3.1 released (owner authorized)
 
 - Integrated current origin/main documentation (`7834ae5`) without losing the owner-confirmed Deck Shelves hover support note. Feature commit `9ba95eb`, integration `27dd1be`; release branch `feat/compact-hover-now-playing`.
 - Stable package `4.3.1`, build `2026-12-30-123831-EST`. Build, skipLibCheck typecheck, all 19 JS scripts, 13/14 Python scripts, diff check, and ZIP integrity pass. Only known baseline `tests/assignment-dates.py:32` fails.
 - ZIP `release/ThemeDeck-v4.3.1.zip`, SHA-256 `cdb368430c7e7f8e2818e01ae7c5f9ea7f578433471e149058ce9d9ef14e9ce9`.
 - Deck read-only verification confirms hover.2 frontend `affd42fe…` installed and plugin_loader active. Initial compact overlay was owner-tested; final top/border/equalizer/marquee visual behavior has not been independently verified. Stable build changes version/build stamp from hover.2; no stable device install performed.
-- Publishing authorized as Latest at https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.1; completion recorded below after publication.
+- Published Latest stable: https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.1. Release commit `7411936`, tag `v4.3.1`, main and feature branch pushed. GitHub latest API confirms non-prerelease and attached `ThemeDeck-v4.3.1.zip` (694,011 bytes), with matching SHA-256 digest. No issues or PRs closed.
 
 ## Compact hover Now Playing — local feature
 
