@@ -8,12 +8,13 @@ const names = new Set(['readPreference','readHoverPlaySetting','isHoverPlaybackR
 const functions = tree.statements.filter(n => ts.isVariableStatement(n) && names.has(n.declarationList.declarations[0].name.getText(tree))).map(n => n.getText(tree)).join('\n');
 let enabled = false, path = '/library/home', detail = null, blocked = false, pageAuto = true, staleStore = false;
 let now = 0, next = 0; const timers = new Map(), listeners = new Map();
-const element = (id, parent = null) => ({nodeType:1, isConnected:true,parentElement:parent,getAttribute:key=>key==='data-appid' ? String(id ?? '') : null});
+const element = (id, parent = null) => ({nodeType:1, isConnected:true,parentElement:parent,closest:()=>null,getAttribute:key=>key==='data-appid' ? String(id ?? '') : null});
 const a=element(42), b=element(43), empty=element(null);
 const doc={activeElement:empty,querySelector:()=>null,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
 const window={localStorage:{getItem:()=>enabled?'true':null},setTimeout:(fn,ms)=>{timers.set(++next,{fn,at:now+ms});return next;},clearTimeout:id=>timers.delete(id),setInterval:()=>999,clearInterval:()=>{},addEventListener:()=>{},removeEventListener:()=>{}};
 const diagnosticEvents=[];
 const context={window,document:doc,Router:{},console,BUILD_ID:'hover-test',desktopModeActive:false,logClient:(level,event,payload)=>diagnosticEvents.push({event,payload}),getLibraryPath:()=>path,readAppIdFromRouteSignals:()=>detail,isStorePath:()=>staleStore||path==='/store',isThemeDeckRouteActive:()=>path.startsWith('/themedeck'),extractAppId:(...ids)=>ids.map(Number).find(n=>Number.isInteger(n)&&n>0)??null,scheduleAutoPlaybackFromContext:()=>{},shouldBlockRunningPlayback:()=>blocked,readAutoPlaySetting:()=>pageAuto,isBackgroundMenuPlaybackAllowed:()=>false,readStoreTrackEnabledSetting:()=>false,readAmbientDisableStoreSetting:()=>false,readGlobalAmbientEnabledSetting:()=>true,getGlobalAmbientResumeTime:()=>0};
+context.hoveredGameElement = null;
 vm.createContext(context);
 vm.runInContext(ts.transpile(`const HOVER_PLAY_STORAGE_KEY='hover',HOVER_PLAY_EVENT='hover';let hoveredGameAppId=null,stopHoverPlaybackWatcher=null;let activeDetailBridgeCount=0,activeDetailRouteAppId=null,launchActivityAppId=null;const GLOBAL_AMBIENT_APP_ID=-1,STORE_TRACK_APP_ID=-2;const playbackState={status:'stopped'};const latestTracksForAutoPlay={42:{appId:42,path:'a'},43:{appId:43,path:'b'}},latestGlobalTrackForAutoPlay={path:'ambient'},latestStoreTrackForAutoPlay=null;\n${functions}\nglobalThis.api={start:startHoverPlaybackWatcher,stop:()=>stopHoverPlaybackWatcher(),resolve:resolveAutoTrackFromContext,id:tileAppIdFromElement,launch:id=>launchActivityAppId=id};`,{target:ts.ScriptTarget.ES2022}),context);
 const api=context.api;
@@ -23,12 +24,14 @@ api.start();hover(a);advance(200);assert.equal(api.resolve().path,'ambient','Def
 enabled=true;hover(a);advance(179);assert.equal(api.resolve().path,'ambient');advance(1);assert.equal(api.resolve().path,'a');
 hover(b);advance(50);hover(a);advance(200);assert.equal(api.resolve().path,'a','Rapid navigation settles on final tile');
 hover(b);advance(200);assert.equal(api.resolve().path,'b');
+assert.equal(context.hoveredGameElement,b,'Overlay follows the selected tile');
 path='/routes/library/home';hover(a);advance(200);assert.equal(api.resolve().path,'a','Windows /routes prefix permits hover playback');
 path='/routes/library/collection/all';hover(b);advance(200);assert.equal(api.resolve().path,'b','Windows library collection permits hover playback');
 path='/library/home';
 staleStore=true;hover(a);advance(200);assert.equal(api.resolve().path,'a','Broad store false positive cannot veto a concrete Library route');
 staleStore=false;
 path='/store';hover(a);advance(200);assert.equal(api.resolve().path,'ambient','Actual Store route never enables hover');
+assert.equal(context.hoveredGameElement,null,'Overlay anchor clears outside Library');
 path='/routes/themedeck/42';hover(a);advance(200);assert.equal(api.resolve().path,'ambient','Actual ThemeDeck route never enables hover');
 path='/library/home';hover(b);advance(200);
 pageAuto=false;assert.equal(api.resolve().path,'b','Hover independent of game-page autoplay');
@@ -42,6 +45,7 @@ doc.activeElement=b;listeners.get('focusin')({type:'focusin',target:b});advance(
 assert.equal(api.id(element(null,a)),42,'Nested tile element');
 const fiber=element(null);fiber.__reactFiber$test={memoizedProps:{overview:{appid:42}}};assert.equal(api.id(fiber),42);
 api.stop();advance(200);assert.equal(listeners.size,0);assert.equal(api.resolve().path,'ambient');
+assert.equal(context.hoveredGameElement,null,'Overlay releases its tile on unload');
 assert.ok(diagnosticEvents.some(entry=>entry.event==='hover_diagnostic'),'Hover state diagnostics are recorded');
 assert.ok(diagnosticEvents.some(entry=>entry.event==='hover_selection' && entry.payload.appId===42),'Selected tile is logged');
 console.log('Hover playback: opt-in, debounce, selection, focus, precedence, launch/running guards, fallback, and cleanup passed');

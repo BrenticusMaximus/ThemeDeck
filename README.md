@@ -70,7 +70,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 
 The card shows the current song, its playlist position, remaining time, and a visualizer that reacts to the playing audio. Use **Previous**, **Play/Pause**, or **Next** with the controller; the music-settings icon opens the chooser for the playlist you’re hearing.
 
-Use **Show game-page now playing card** to show or hide the overlay. Adjust its anchor, horizontal and vertical offset, and maximum width to fit your screen. **Show Now Playing card for hover music** is a separate setting: turn it off to hear music while browsing tiles without putting a card over the library.
+Use **Show game-page now playing card** to show or hide the overlay. Adjust its anchor, horizontal and vertical offset, and maximum width to fit your screen. Hover playback uses a compact, blue-outlined two-line Now Playing strip inside the top of the selected game poster, with the song title, playing/paused status, and animated equalizer. It follows the poster while browsing and leaves tile navigation unobstructed; full playback controls remain on the game page. **Show Now Playing card for hover music** is a separate setting: turn it off to hear music while browsing tiles without the strip. Game-page position and width settings do not affect the hover strip.
 
 ## Assign music across your library
 

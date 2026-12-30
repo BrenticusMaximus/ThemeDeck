@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.1 - 2026-12-30
+- Replaces the full-size hover Now Playing card with a compact strip inside the top of the selected game poster.
+- Adds a blue outline, audio-reactive equalizer, and scrolling song titles to keep hover playback readable over varied artwork.
+- Keeps poster navigation unobstructed and preserves the full Now Playing card on game pages.
+
 ## 4.3.0 - 2026-12-30
 - Fixes stale Store routing and log spam: ThemeDeck no longer probes obsolete tabs and leaves Store music when returning to Home/Library (#13, #50).
 - Allows 0.25-second steps for all start-skip controls while preserving 0–30 second ranges (#42).

@@ -45,6 +45,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   FaMusic,
   FaPause,
@@ -3950,6 +3951,62 @@ const GameFocusBridge = () => {
   return <NowPlayingCard gamePage />;
 };
 
+// Keep the compact card in the tile's document (Steam uses multiple windows).
+// It is informational: pointer/controller input continues to reach the tile.
+const HoverNowPlayingCard = ({ appId, title, paused }: { appId: number; title: string; paused: boolean }) => {
+  const [anchor, setAnchor] = useState<{ document: Document; left: number; top: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      const target = hoveredGameElement;
+      let next: typeof anchor = null;
+      if (target?.isConnected && hoveredGameAppId === appId &&
+          readHoverPlaySetting() && readHoverCardSetting() && isHoverPlaybackRoute() &&
+          tileAppIdFromElement(target) === appId) {
+        const rect = target.getBoundingClientRect();
+        const doc = target.ownerDocument;
+        const view = doc.defaultView;
+        if (view && rect.width >= 80 && rect.height >= 60 &&
+            rect.left >= 0 && rect.top >= 0 && rect.right <= view.innerWidth && rect.bottom <= view.innerHeight &&
+            view.getComputedStyle(target).visibility !== "hidden") {
+          next = { document: doc, left: rect.left + 4, top: rect.top + 4,
+            width: rect.width - 8, height: Math.min(56, rect.height / 2) };
+        }
+      }
+      setAnchor(previous => previous?.document === next?.document && previous?.left === next?.left &&
+        previous?.top === next?.top && previous?.width === next?.width && previous?.height === next?.height ? previous : next);
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    return () => window.cancelAnimationFrame(frame);
+  }, [appId]);
+  if (!anchor) return null;
+  return createPortal(
+    <div className="themedeck-hover-now-playing" aria-label={`${paused ? "Paused" : "Now playing"}: ${title}`}
+      style={{ position: "fixed", zIndex: 1001, pointerEvents: "none", left: anchor.left, top: anchor.top,
+        width: anchor.width, height: anchor.height, boxSizing: "border-box", overflow: "hidden",
+        padding: "7px 9px", borderRadius: 5, border: "2px solid #66c0f4", color: "#fff",
+        background: "linear-gradient(135deg, rgba(18,23,32,.96), rgba(27,34,47,.92))",
+        boxShadow: "0 2px 8px rgba(0,0,0,.35)" }}>
+      <style>{`
+        @keyframes themedeck-nowplaying-marquee {
+          0% { transform: translateX(0); }
+          72%, 86%, 100% { transform: translateX(calc(-50% - 6px)); }
+        }
+      `}</style>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 5,
+        fontSize: 9, letterSpacing: ".08em", whiteSpace: "nowrap" }}>
+        <span style={{ opacity: .8, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+          {paused ? "Ⅱ PAUSED" : "♫ NOW PLAYING"}
+        </span>
+        <span aria-hidden="true" style={{ flexShrink: 0 }}><NowPlayingVisualizer /></span>
+      </div>
+      <div style={{ marginTop: 3, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <MarqueeText key={title} text={title} />
+      </div>
+    </div>, anchor.document.body);
+};
+
 const NowPlayingCard = ({gamePage = false}: {gamePage?: boolean}) => {
   const playback = usePlaybackStateValue();
   const appId = playback.appId;
@@ -4015,6 +4072,10 @@ const NowPlayingCard = ({gamePage = false}: {gamePage?: boolean}) => {
 
   if (!parsedNowPlaying || (gamePage ? playback.appId !== activeDetailRouteAppId : ((playback.appId ?? 0) > 0 && !(readHoverPlaySetting() && readHoverCardSetting() && isHoverPlaybackRoute())))) {
     return null;
+  }
+
+  if (!gamePage && appId && appId > 0) {
+    return <HoverNowPlayingCard appId={appId} title={parsedNowPlaying.trackName} paused={!!playback.paused} />;
   }
 
   return (
@@ -5274,6 +5335,7 @@ const refreshStoreContext = async () => {
 // Keep tile focus separate from detail/menu focus: opening a context menu must
 // not accidentally opt users into hover playback.
 let hoveredGameAppId: number | null = null;
+let hoveredGameElement: Element | null = null;
 let stopHoverPlaybackWatcher: (() => void) | null = null;
 
 const getRouterPath = (): string => {
@@ -5426,10 +5488,11 @@ const startHoverPlaybackWatcher = () => {
       ? event.target as Element : null;
     refresh();
   };
-  const leave = () => { pointerTarget = null; select(null); };
+  const leave = () => { pointerTarget = null; hoveredGameElement = null; select(null); };
   const refresh = () => {
     if (!readHoverPlaySetting() || !isHoverPlaybackRoute()) {
       pointerTarget = null;
+      hoveredGameElement = null;
       select(null);
       diagnose("setting_or_route_blocked", null);
       return;
@@ -5439,10 +5502,18 @@ const startHoverPlaybackWatcher = () => {
       const focused = doc.querySelector(".gpfocus") ?? doc.activeElement;
       if (lastFocused.has(doc) && lastFocused.get(doc) !== focused) pointerTarget = null;
       lastFocused.set(doc, focused);
-      const id = tileAppIdFromElement(pointerTarget?.isConnected ? pointerTarget : null) ??
-        tileAppIdFromElement(focused);
-      if (id) { select(id); diagnose("tile_detected", id); return; }
+      const pointer = pointerTarget?.isConnected ? pointerTarget : null;
+      const target = tileAppIdFromElement(pointer) ? pointer : focused;
+      const id = tileAppIdFromElement(target);
+      if (id) {
+        // Prefer the actual capsule artwork over a nested label/icon or a row.
+        const capsule = target?.closest('[class*="GameCapsule"], [class*="gamecapsule"], [data-appid], [data-app-id], [data-gameid]');
+        const image = capsule?.querySelector("img");
+        hoveredGameElement = image && image.getBoundingClientRect().width >= 80 ? image : capsule ?? target;
+        select(id); diagnose("tile_detected", id); return;
+      }
     }
+    hoveredGameElement = null;
     select(null);
     diagnose("no_tile_detected", null);
   };
@@ -5488,6 +5559,7 @@ const startHoverPlaybackWatcher = () => {
       doc.removeEventListener("pointerleave", leave);
     }
     hoveredGameAppId = null;
+    hoveredGameElement = null;
   };
 };
 
