@@ -1,10 +1,19 @@
 # Changelog
 
-## Unreleased
-- Bulk auto-assign can now include non-Steam shortcuts (read from `userdata/*/config/shortcuts.vdf`), behind an "Include non-Steam shortcuts" toggle (on by default).
+## 4.3.0 - 2026-12-30
+- Fixes stale Store routing and log spam: ThemeDeck no longer probes obsolete tabs and leaves Store music when returning to Home/Library (#13, #50).
+- Allows 0.25-second steps for all start-skip controls while preserving 0–30 second ranges (#42).
+- Remembers the last local music folder and adds **Reuse downloaded music** for quickly assigning existing ThemeDeck downloads (#13).
+- Adds optional per-song loop start/end points in 0.25-second steps for game, global/ambient, and Store playlists, with intro-once loop behavior and single-play behavior when looping is off (#17).
+- Adds **Master override (legacy)**, **Multiply**, and **Playlist priority** volume modes plus separate game, ambient, and Store level multipliers; levels stay capped at 100% (#38, #40).
+- Adds opt-in pause or mute of ambient and Store music when accessible audio/video plays in Steam; ThemeDeck's own audio is ignored (#12). Cross-origin Store pages that block document access cannot be observed (see #48).
+- Stops launch music promptly at launch start (faster polling and no fade), and guards bulk auto-downloads from replacing or duplicating an existing or newly made manual assignment (#19, #21).
+- Adds optional Deck Shelves API v5 support while preserving v4 compatibility and existing shelf/filter/sort IDs (#51).
+- Adds optional Navidrome/Subsonic library search, download, and assignment with token authentication, local credential storage, redacted logs, and caching (#15).
+- Accepts public direct media URLs through yt-dlp in addition to YouTube (for example Bandcamp), while rejecting local and private-network URLs (#15).
+- Bulk auto-assign can now include non-Steam shortcuts (read from `userdata/*/config/shortcuts.vdf`), behind an "Include non-Steam shortcuts" toggle (on by default) (#23).
 - Adds a "Skip launcher and app shortcuts" toggle (on by default) so shortcuts like Battle.net, EA App or Ubisoft Connect are not given game music.
 - Cleans shortcut names before searching YouTube (drops tags like "(USA)" or "[GOG]" and trademark symbols).
-- Adds optional per-song loop start/end points in 0.25-second steps for game, global/ambient, and Store playlists, with intro-once loop behavior and single-play behavior when looping is off.
 
 ## 4.1.0 - 2026-12-22
 - Adds optional play on hover for game tiles on Home, Recent Games, and in the Library.
