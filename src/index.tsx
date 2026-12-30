@@ -2755,7 +2755,7 @@ const insertThemeDeckMenu = (children: any, appId: number) => {
         Navigation.Navigate(`/themedeck/${latestAppId}`);
       }}
     >
-      Choose Music...
+      Choose ThemeDeck music...
     </MenuItem>
   );
 
@@ -6616,7 +6616,7 @@ const Content = () => {
               Build ID: {BUILD_ID}
             </div>
             <div style={{ fontSize: "0.86rem", opacity: 0.88, marginTop: "0.25rem" }}>
-              To assign music tracks, go to a game's page, select the "gear" icon, then "Choose Music..."
+              To assign music tracks, go to a game's page, select the "gear" icon, then "Choose ThemeDeck music..."
             </div>
             <hr style={{ margin: "0.4rem 0" }} />
           </div>

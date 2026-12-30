@@ -15,7 +15,7 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 
 ## Assign music to a game
 
-1. Highlight a game on **Home** or in the **Library** and press **Start/Menu**, or open the gear on its game page. Select **Choose Music...** below **Manage**. The game does not have to be installed.
+1. Highlight a game on **Home** or in the **Library** and press **Start/Menu**, or open the gear on its game page. Select **Choose ThemeDeck music...** below **Manage**. The game does not have to be installed.
 2. Choose **Browse local files** to assign your own audio, or search YouTube. The search starts with the game’s name; edit it if you want a different soundtrack. Results show the uploader and duration when available, and highlight a result that is already assigned. Results with a known duration over 15 minutes are filtered out.
 3. Use **Play Preview** to listen before choosing. **Download** assigns the first song; **Download & Add** appends another without replacing the existing playlist. With a controller, use left/right to move between results, up/down to pick an action, **A** to activate it, and **B** to go back.
 
