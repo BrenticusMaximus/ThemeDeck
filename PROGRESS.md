@@ -4,6 +4,8 @@ Read `AGENTS.md` and this file first. Owner resumed work on 2026-12-30 with Deck
 
 ## Released v4.3.0 (2026-12-30)
 
+- Documentation follow-up: owner confirmed hover music works on Deck Shelves game tiles in v4.3.0 when **Play music when hovering over a game** is enabled. This supersedes the README's earlier exclusion of Deck Shelves rows; verification is owner-reported, not a new agent device test. Added a prominent README callout and release-note highlight with setup instructions. Documentation-only change; release binary/tag unchanged.
+
 - Release commit `2c64b1e` ("Release ThemeDeck v4.3.0 with backlog fixes and features") bumped package to `4.3.0`, updated README/CHANGELOG, stamped build `2026-12-30-112758-EST`, and was pushed to `main` and `integration/backlog-2026-12`.
 - Tag `v4.3.0` pushed; GitHub release published as Latest: https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0 with asset `ThemeDeck-v4.3.0.zip` (691,429 bytes, SHA-256 `984e44f69fe2701aa152ba35ae331ba0ee0ff68bb8c6a69f6761628faf2e4292`).
 - Local release build: `npm run build`, `./node_modules/.bin/tsc --noEmit --skipLibCheck`, **19/19 JS** test scripts, and **13/14 Python** test scripts passed; only the known baseline `tests/assignment-dates.py:32` failure remains. `release/ThemeDeck-v4.3.0.zip` validated with `unzip -tq`; copy saved at repo root as `ThemeDeck-v4.3.0.zip`.

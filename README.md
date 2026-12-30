@@ -1,5 +1,8 @@
 # ThemeDeck
 
+> [!TIP]
+> **v4.3.0 highlight: Deck Shelves support—including hover music!** Hear a game's assigned music as you hover over games in Deck Shelves. Enable **Play music when hovering over a game** in ThemeDeck (off by default) and assign music to the games you want to hear. This release also adds Deck Shelves API v5 integration while retaining v4 compatibility, with music-based shelves, filters, and sorting. [See the v4.3.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0).
+
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
 ![ThemeDeck in Steam Gaming Mode](https://images.steamusercontent.com/ugc/10246844756434218824/5BE3695A090A9AD263F22EE5F73C7CDA3B84CEB0/?imw=5000&imh=5000&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false)
@@ -59,7 +62,7 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 | Where you are | What you can control |
 | --- | --- |
 | **Game page** | Enable **Auto play on game page** to start the assigned playlist when you open that game. A game theme takes priority over ambient music. |
-| **Home or Library tiles** | Enable **Play music when hovering over a game** to hear a theme when you highlight a tile with a controller or hover with a mouse. This is off by default and independent of game-page autoplay. A short delay avoids changing songs with every tile as you scroll. Hover detection covers Steam’s own rows, not Deck Shelves rows. |
+| **Home, Library, or Deck Shelves tiles** | Enable **Play music when hovering over a game** to hear a theme when you highlight a tile with a controller or hover with a mouse. This is off by default and independent of game-page autoplay. A short delay avoids changing songs with every tile as you scroll. Hover music also works on Deck Shelves game tiles when music is assigned. |
 | **Steam menus** | Enable the **global/ambient track** and assign a playlist for non-game pages and games without their own music. Choose whether interrupted ambient music stops, pauses, or stays muted until you return. |
 | **Steam Store** | Enable a separate **store track** to give the Store its own playlist. You can also disable global/ambient music in the Store without disabling it elsewhere. |
 | **Other audio or video in Steam** | **Pause or mute music for other media** is off by default. Choose **Pause music** or **Mute music** to interrupt only global/ambient and Store music while audible video or audio plays in the Steam UI or Store. ThemeDeck’s own audio and paused, muted, silent, or ended media are ignored. Music resumes at its saved position, but stopped, changed, or user-paused tracks are not restarted. ThemeDeck watches Steam documents it can access; cross-origin Store pages or embedded webviews that block access may not be visible to it. |
