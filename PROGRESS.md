@@ -1,5 +1,9 @@
 # ThemeDeck handoff — 2026-12-30
 
+## README Deck Shelves links — 2026-12-31
+
+- Linked all 7 README mentions of Deck Shelves to https://github.com/santojon/Deck-Shelves in source with `target='_blank' rel='noopener noreferrer'`; docs only. (GitHub Markdown strips `target` when rendering, so GitHub itself may still open them in the same tab; source keeps the requested attributes.)
+
 ## ThemeDeck v4.5.3 stable released, Deck updated, PR replied — 2026-12-31
 
 - Owner asked to adopt Deck Shelves maintainer feedback in issue #51 comment 8252595489 and draft PR #64 (santojon, `deck-shelves-fixes`, commit `a7e5695`), publish, and reply to PR. Branch **fix/deck-shelves-feedback** from `4235a8a`; adapted PR diff to current `src/deck-shelves.ts` and `tests/deck-shelves-v5.mjs` without merging/closing PR #64 itself.
