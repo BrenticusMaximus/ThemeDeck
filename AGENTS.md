@@ -9,7 +9,7 @@ Read this file and `PROGRESS.md` at the start of each session. At the end, updat
 - The hover watcher retains `hoveredGameElement`; the compact hover strip portals into that tile's document and follows its top edge without accepting input. It includes a blue border, shared audio visualizer, and title marquee. Keep the full game-page card separate.
 - Keep Deck Shelves optional (`src/deck-shelves.ts`). Game context-menu patches must coexist with Steam and other plugins, use the selected game’s app ID, and clean up on unload. In `patchAppMenuCreation`, current clients insert a sibling after `BuildManageSubmenu`; older clients retain the render fallback. The user-facing order is **Manage → Choose ThemeDeck music... → Properties...**; other plugins can add intervening entries. Check Home Start, Library Start, and game-page gear separately.
 - Do not commit incidental `.baseline/`, staging directories, downloaded media, vendored local tools, or release ZIPs with source changes.
-- Settings-navigation test branch: `QuickSettings` is the Decky panel; `/themedeck/settings` uses `SettingsLayout` and categorized `Content`. Keep single-choice controls on the shared native `SettingsChoice` dropdown, preserve existing preference keys, and register specific routes before `/:appid`. This is a test build, not yet a public release.
+- Settings navigation: `QuickSettings` is the Decky panel; `/themedeck/settings` uses `SettingsLayout` and categorized `Content`. Keep single-choice controls on the shared native `SettingsChoice` dropdown, preserve existing preference keys, and register specific routes before `/:appid`.
 
 ## Live Steam Deck testing
 

@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **v4.3.0 highlight: Deck Shelves support, including hover music!** Hear a game's assigned music as you hover over games in Deck Shelves. Enable **Play music when hovering over a game** in ThemeDeck (off by default) and assign music to the games you want to hear. This release also adds Deck Shelves API v5 integration while retaining v4 compatibility, with music-based shelves, filters, and sorting. [See the v4.3.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.3.0).
+> **v4.4.0 highlight: a simpler settings experience!** ThemeDeck now opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & storage, and Support & about. Single-choice settings use native Steam dropdowns, and existing assignments and preferences are preserved. [See the v4.4.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.4.0).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
@@ -16,7 +16,7 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 3. In **Decky Settings → Developer**, select **Install Plugin from ZIP File** and choose the downloaded package.
 4. Open **ThemeDeck** from the Decky panel to configure playback, or go straight to a game to assign your first song. Local files work without setting up YouTube. To upgrade, install the new release ZIP the same way; existing assignments and settings are preserved.
 
-## Settings navigation (4.4.0-settings.1 test build)
+## Settings navigation
 
 The opening Decky panel now contains **Master volume**, **Game-page autoplay**, **Hover music**, ambient/Store enable switches and music shortcuts, and **Open Settings…**.
 

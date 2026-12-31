@@ -6,8 +6,8 @@ const layout = readFileSync(new URL("../src/settings-layout.tsx", import.meta.ur
 const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
-assert.equal(pkg.version, "4.4.0-settings.1");
-assert.match(readme, /Settings navigation \(4\.4\.0-settings\.1 test build\)/);
+assert.equal(pkg.version, "4.4.0");
+assert.match(readme, /## Settings navigation/);
 assert.match(source, /<QuickSettings \/>/);
 assert.match(source, /"\/themedeck\/settings"/);
 assert.ok(source.indexOf('"/themedeck/settings"') < source.indexOf('"/themedeck/:appid"'), "specific route precedes app ID route");

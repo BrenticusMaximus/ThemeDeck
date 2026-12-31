@@ -1,7 +1,7 @@
 # Changelog
 
-## 4.4.0-settings.1 - 2026-12-31
-- Test prerelease with a compact quick-access panel: master volume first, playback switches, ambient/Store shortcuts, and Open Settings.
+## 4.4.0 - 2026-12-31
+- Adds a compact quick-access panel: master volume first, playback switches, ambient/Store shortcuts, and Open Settings.
 - Adds a full-page settings screen with Playback, Appearance, Volume, Music & storage, and Support & about categories.
 - Uses native Steam dropdowns for single-choice settings instead of text-based radio markers.
 - Moves diagnostics and build details to Support & about; hides advanced explanations behind More info.
