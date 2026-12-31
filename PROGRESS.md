@@ -1,5 +1,9 @@
 # ThemeDeck handoff — 2026-12-30
 
+## README Ko-fi duplicate button — 2026-12-31
+
+- Added the same centered **Tip me on Ko-fi!** button image/link at the bottom of README in addition to the top placement; README/docs only, no plugin change.
+
 ## ThemeDeck v4.5.2 stable released and live-updated — 2026-12-31
 
 - Owner approved publishing latest. Release commit `1cc3bc4` on **feat/backup-restore-settings**, tag `v4.5.2`; `main` fast-forwarded from `5bac918` to `1cc3bc4`; branch/tag/main pushed. Package **4.5.2**, build `2026-12-31-134750-EST`. Published Latest stable non-prerelease: https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.2. Release ZIP `release/ThemeDeck-v4.5.2.zip` and root copy 2,559,124 bytes, SHA-256 `536f82bf046af2c6e40000ed3e689d915c49f8a46c79f75a65e7a0ac435e9edd`; GitHub digest matches; ZIP integrity passed.

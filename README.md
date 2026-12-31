@@ -138,3 +138,5 @@ Open **Open Settings… → Backup & restore** and select **Back up all assigned
 - **YouTube previews or downloads fail:** check YouTube support status in the chooser and run setup or update if a dependency is missing. For sign-in prompts, see the Firefox option above.
 - **Collect diagnostics:** open **Error log & diagnostics** to view, copy, or save the log with build, platform, YouTube support, and hover-selection details. Review it before sharing: it may contain usernames, paths, or search queries.
 - [Report an issue on GitHub](https://github.com/BrenticusMaximus/ThemeDeck/issues) · [Get help or suggest a feature on Discord](https://discord.gg/qVsuGK6wm8) · [Release notes and downloads](https://github.com/BrenticusMaximus/ThemeDeck/releases)
+
+<p align='center'><a href='https://ko-fi.com/U6U516PSAI' target='_blank' rel='noopener noreferrer'><img height='40' alt='Tip me on Ko-fi!' src='assets/ko-fi-tip-button.png' /></a></p>
