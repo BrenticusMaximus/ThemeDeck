@@ -12,6 +12,10 @@
 - Live verified earlier on installed test build: quick panel opens settings; all five categories render, no horizontal overflow; card-anchor dropdown opens/cancels; keyboard/controller-style navigation selects Appearance and enters Card anchor. Owner confirmed the settings experience is good; no preference changes made during inspection. Screenshots `ThemeDeck-settings-quick-test.png`, `ThemeDeck-settings-playback-test.png`; Deck left on Playback page.
 - Staging `/home/deck/homebrew/ThemeDeck-staging-4.4.0-settings.1` and local temp stage remain historical artifacts; backup preserved. Optional follow-up only if requested: deploy stable 4.4.0 frontend/package to match the GitHub Latest version (settings behavior is identical).
 
+## README Ko-fi placement — 2026-12-31
+
+- Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main` (fast-forwarded to `feat/settings-navigation`). Uses the supplied account `brenticusmaximus` and a static green `#5cb85c` **Tip Me on Ko-fi** shield (white text, Ko-fi logo) because GitHub Markdown strips script overlays. Removed the old bottom button. No plugin UI or release version changes.
+
 ## Current local baseline — 2026-12-31
 
 - Full live settings capture completed after owner restored SSH/CEF. Opened ThemeDeck in QuickAccess, captured 16 overlapping/contiguous scroll segments and stitched actual pixels into `ThemeDeck-settings-full-2026-12-31.png` (450 × 7756). Displayed image in OpenCode. Actual content height ~5096 CSS px, about 12 panel viewports. Current conditional visibility preserved (hover music off, game-page card positioning visible); no settings changed. Scroll position restored and QAM toggle sent to close afterward. Live panel confirms hover.2 build stamp `2026-12-30-123337-EST`. Capture helper/raw images/manifest in `/private/var/folders/fy/gfbgb5013h12k8j321v8k8pw0000gn/T/opencode/themedeck-settings-capture` (helper sibling `themedeck-capture.mjs`). Proposed organization remains discussion only; no UI implementation.
