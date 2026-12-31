@@ -86,8 +86,9 @@ async def check():
                 return self
             def __exit__(self, *args):
                 return False
-        def fake_open(request, timeout=0):
+        def fake_open(request, timeout=0, context=None):
             requested['url'] = request.full_url
+            requested['context'] = context
             requested['ua'] = request.headers.get('User-agent')
             return FakeResponse(json.dumps({
                 'tag_name': 'v1.1.0', 'name': 'ThemeDeck v1.1.0', 'html_url': 'https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v1.1.0',
@@ -98,11 +99,12 @@ async def check():
             parsed = plugin._get_latest_plugin_release()
         assert parsed['latest_version'] == '1.1.0' and parsed['asset_digest'] == digest
         assert requested['url'].endswith('/releases/latest') and requested['ua'].startswith('ThemeDeck/')
+        assert requested['context'] is not None
         bad_release = {
             'tag_name': 'v1.1.0', 'name': '', 'html_url': '', 'published_at': '', 'body': '', 'draft': False, 'prerelease': False,
             'assets': [{'name': 'ThemeDeck-v1.1.0.zip', 'browser_download_url': 'https://evil.example/ThemeDeck-v1.1.0.zip'}],
         }
-        with patch.object(module.urllib.request, 'urlopen', side_effect=lambda request, timeout=0: FakeResponse(json.dumps(bad_release).encode())):
+        with patch.object(module.urllib.request, 'urlopen', side_effect=lambda request, timeout=0, context=None: FakeResponse(json.dumps(bad_release).encode())):
             try:
                 plugin._get_latest_plugin_release()
             except RuntimeError:

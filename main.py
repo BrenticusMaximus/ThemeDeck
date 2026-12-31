@@ -868,6 +868,22 @@ class Plugin:
         fallback = str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "").strip()
         return fallback or "0.0.0"
 
+    def _plugin_https_context(self) -> ssl.SSLContext:
+        default_paths = ssl.get_default_verify_paths()
+        candidates = [
+            os.environ.get("SSL_CERT_FILE"),
+            getattr(default_paths, "cafile", None),
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/ssl/cert.pem",
+        ]
+        for candidate in candidates:
+            if candidate and Path(candidate).is_file():
+                try:
+                    return ssl.create_default_context(cafile=candidate)
+                except (OSError, ssl.SSLError):
+                    continue
+        return ssl.create_default_context()
+
     def _get_latest_plugin_release(self) -> dict[str, Any]:
         current = self._current_plugin_version()
         request = urllib.request.Request(
@@ -877,7 +893,9 @@ class Plugin:
                 "User-Agent": f"ThemeDeck/{current}",
             },
         )
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(
+            request, timeout=15, context=self._plugin_https_context()
+        ) as response:
             raw = response.read(THEMEDECK_MAX_RELEASE_RESPONSE + 1)
         if len(raw) > THEMEDECK_MAX_RELEASE_RESPONSE:
             raise RuntimeError("GitHub release response is too large")
