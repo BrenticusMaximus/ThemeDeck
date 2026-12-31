@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **v4.5.1 highlight: automatic restore and one-click updates!** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. **Backup & restore** now restores ThemeDeck backup ZIPs automatically, and ThemeDeck checks for new releases and offers a one-click update in both quick and full settings. [See the v4.5.1 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.1).
+> **v4.5.2 highlight: permanent version check and an Updates page!** The top of quick settings now always shows your ThemeDeck version, build date, and update status, with **Check for updates** or **Update to vX…**. The update button opens **Settings → Updates**, where ThemeDeck and YouTube support (yt-dlp) updates live together. ThemeDeck still includes the compact quick-access panel, full-page settings, automatic **Backup & restore**, and one-click updates. [See the v4.5.2 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.2).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
