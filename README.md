@@ -7,7 +7,7 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 
 <p align='center'><a href='https://ko-fi.com/U6U516PSAI' target='_blank' rel='noopener noreferrer'><img height='40' alt='Tip me on Ko-fi!' src='assets/ko-fi-tip-button.png' /></a></p>
 
-![ThemeDeck in Steam Gaming Mode](https://images.steamusercontent.com/ugc/10246844756434218824/5BE3695A090A9AD263F22EE5F73C7CDA3B84CEB0/?imw=5000&imh=5000&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false)
+<p align='center'><img src='assets/themedeck-hover-now-playing.png' alt='ThemeDeck on Steam Deck showing a compact Now Playing strip on the selected game tile' /></p>
 
 [Install](#install-on-steam-deck) · [Assign music](#assign-music-to-a-game) · [Playback settings](#choose-when-music-plays) · [Manage your library](#assign-music-across-your-library) · [Backups](#back-up-your-songs) · [Help](#troubleshooting-and-support)
 
@@ -35,6 +35,8 @@ The opening Decky panel now contains **Master volume**, **Game-page autoplay**, 
 Single-choice settings use Steam dropdowns instead of text-based radio markers. Choose a bulk-assignment scope and then **Start auto-assign**; **STOP** appears while running. Playlist volume, start skip, looping, and song removal remain in the existing music chooser rather than being repeated in the quick panel. Advanced explanations are available under **More info**. Existing preferences and assignments are retained.
 
 ## Assign music to a game
+
+<p align='center'><img src='https://images.steamusercontent.com/ugc/10246844756434218824/5BE3695A090A9AD263F22EE5F73C7CDA3B84CEB0/?imw=5000&imh=5000&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false' alt='ThemeDeck music search and assignment screen on Steam Deck' /></p>
 
 1. Highlight a game on **Home** or in the **Library** and press **Start/Menu**, or open the gear on its game page. Select **Choose ThemeDeck music...** below **Manage**. The game does not have to be installed.
 2. Choose **Browse local files** to assign your own audio, or search YouTube. The search starts with the game’s name; edit it if you want a different soundtrack. Results show the uploader and duration when available, and highlight a result that is already assigned. Results with a known duration over 15 minutes are filtered out. You can also paste a public YouTube, Bandcamp, or other yt-dlp-supported media URL into the direct URL field and choose **Download URL**; local and private-network URLs are rejected.
