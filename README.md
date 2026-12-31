@@ -5,6 +5,8 @@
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
+<a href='https://ko-fi.com/brenticusmaximus' target='_blank' rel='noopener noreferrer'><img height='36' alt='Tip Me on Ko-fi' src='https://img.shields.io/badge/Tip%20Me%20on%20Ko--fi-5cb85c?style=for-the-badge&logo=kofi&logoColor=white' /></a>
+
 ![ThemeDeck in Steam Gaming Mode](https://images.steamusercontent.com/ugc/10246844756434218824/5BE3695A090A9AD263F22EE5F73C7CDA3B84CEB0/?imw=5000&imh=5000&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false)
 
 [Install](#install-on-steam-deck) · [Assign music](#assign-music-to-a-game) · [Playback settings](#choose-when-music-plays) · [Manage your library](#assign-music-across-your-library) · [Backups](#back-up-your-songs) · [Help](#troubleshooting-and-support)
@@ -124,5 +126,3 @@ Select **Back up all assigned songs** in Song storage. ThemeDeck saves a timesta
 - **YouTube previews or downloads fail:** check YouTube support status in the chooser and run setup or update if a dependency is missing. For sign-in prompts, see the Firefox option above.
 - **Collect diagnostics:** open **Error log & diagnostics** to view, copy, or save the log with build, platform, YouTube support, and hover-selection details. Review it before sharing: it may contain usernames, paths, or search queries.
 - [Report an issue on GitHub](https://github.com/BrenticusMaximus/ThemeDeck/issues) · [Get help or suggest a feature on Discord](https://discord.gg/qVsuGK6wm8) · [Release notes and downloads](https://github.com/BrenticusMaximus/ThemeDeck/releases)
-
-<a href='https://ko-fi.com/U6U516PSAI' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi5.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
