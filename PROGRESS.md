@@ -14,7 +14,7 @@
 
 ## README Ko-fi placement — 2026-12-31
 
-- Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main`. Owner then supplied the Widget_2 script and requested centered placement; updated to a centered static button with the script's exact text **Tip me on Ko-fi!**, `#72a4f2` background, white text, Ko-fi logo, and link `https://ko-fi.com/U6U516PSAI`. GitHub Markdown strips script overlays, so the static equivalent is required. No plugin UI or release version changes.
+- Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main`. Owner then supplied the Widget_2 script and requested centered placement; updated to a centered static button with the script's exact text **Tip me on Ko-fi!**, `#72a4f2` background, white text, Ko-fi logo, and link `https://ko-fi.com/U6U516PSAI`. GitHub Markdown strips script overlays, so the static equivalent is required. Owner then compared with the Ko-fi button preview; replaced the Shields badge with a local 2x PNG asset `assets/ko-fi-tip-button.png` (174×40 CSS, Quicksand Bold 14px, 7px rounded corners and 1px shadow per Widget_2.js, official cup-border icon, white label, #72a4f2) to match the preview. No plugin UI or release version changes.
 
 ## Current local baseline — 2026-12-31
 
