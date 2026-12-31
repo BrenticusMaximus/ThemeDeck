@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **v4.4.0 highlight: a simpler settings experience!** ThemeDeck now opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & storage, and Support & about. Single-choice settings use native Steam dropdowns, and existing assignments and preferences are preserved. [See the v4.4.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.4.0).
+> **Settings highlight: a simpler settings experience!** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. Single-choice settings use native Steam dropdowns, and existing assignments and preferences are preserved. [See the v4.4.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.4.0).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
@@ -29,7 +29,8 @@ The opening Decky panel now contains **Master volume**, **Game-page autoplay**, 
 | Playback | Autoplay, hover playback, launch stop timing, background music, ambient/Store enable switches, and interruption behavior |
 | Appearance | Game-page card and hover strip visibility; card anchor, offsets, and width when the card is enabled |
 | Volume | Volume mode, master volume, and game/ambient/Store scope levels |
-| Music & storage | Ambient/Store playlist shortcuts, song storage, and bulk auto-assignment |
+| Music & library | Ambient/Store playlist shortcuts, downloaded-song cleanup, and bulk auto-assignment |
+| Backup & restore | Back up all assigned songs and review manual recovery instructions |
 | Support & about | Build details, assignment help, diagnostics, YouTube support, and Firefox cookies |
 
 Single-choice settings use Steam dropdowns instead of text-based radio markers. Choose a bulk-assignment scope and then **Start auto-assign**; **STOP** appears while running. Playlist volume, start skip, looping, and song removal remain in the existing music chooser rather than being repeated in the quick panel. Advanced explanations are available under **More info**. Existing preferences and assignments are retained.
@@ -104,7 +105,7 @@ Use **Show game-page now playing card** to show or hide the overlay. Adjust its 
 
 ## Manage song storage
 
-Open **Song storage → Manage songs, backups, and preview cache** from ThemeDeck or the music chooser. See total download and preview usage, view the largest files first, or filter for downloads, previews, and unused files.
+Open **Open Settings… → Music & library → Manage downloaded songs and preview cache**, or select **Song storage** in the music chooser. See total download and preview usage, view the largest files first, or filter for downloads, previews, and unused files.
 
 | Action | What happens |
 | --- | --- |
@@ -116,7 +117,7 @@ Open **Song storage → Manage songs, backups, and preview cache** from ThemeDec
 
 ### Back up your songs
 
-Select **Back up all assigned songs** in Song storage. ThemeDeck saves a timestamped ZIP in `~/Music/ThemeDeck-backups` and shows its full path, size, and file and assignment counts.
+Open **Open Settings… → Backup & restore** and select **Back up all assigned songs**. ThemeDeck saves a timestamped ZIP in `~/Music/ThemeDeck-backups` and shows its full path, size, and file and assignment counts.
 
 - **Included:** assigned local files and downloads from every game, ambient, and Store playlist. A shared file is stored once. `songs.txt` lists games and songs; `tracks.json` records assignments and playback settings; `manifest.json` maps original paths to archived files.
 - **Excluded:** unused downloads, cached previews, frontend preferences, and downloader credentials. Missing audio files are reported on screen and listed in the backup.

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Splits backup controls into their own **Backup & restore** settings category directly below **Music & library** (renamed from **Music & storage**); song-storage cleanup stays in Music & library.
+
 ## 4.4.0 - 2026-12-31
 - Adds a compact quick-access panel: master volume first, playback switches, ambient/Store shortcuts, and Open Settings.
 - Adds a full-page settings screen with Playback, Appearance, Volume, Music & storage, and Support & about categories.

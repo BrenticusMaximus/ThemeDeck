@@ -16,6 +16,12 @@
 
 - Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main`. Owner then supplied the Widget_2 script and requested centered placement; updated to a centered static button with the script's exact text **Tip me on Ko-fi!**, `#72a4f2` background, white text, Ko-fi logo, and link `https://ko-fi.com/U6U516PSAI`. GitHub Markdown strips script overlays, so the static equivalent is required. Owner then compared with the Ko-fi button preview; replaced the Shields badge with a local 2x PNG asset `assets/ko-fi-tip-button.png` (174×40 CSS, Quicksand Bold 14px, 7px rounded corners and 1px shadow per Widget_2.js, official cup-border icon, white label, #72a4f2) to match the preview. No plugin UI or release version changes.
 
+## Unreleased settings split — Backup & restore — 2026-12-31
+
+- Branch **feat/backup-restore-settings** created from `94eb743` (working tree changes committed locally, not deployed or released). Renamed **Music & storage** category to **Music & library** and added **Backup & restore** immediately underneath it, before Support & about.
+- Extracted `SongBackup` from `song-storage.tsx`: dedicated category renders backup guidance and **Back up all assigned songs**; song-storage page/chooser now focuses on cleanup with button label **Manage downloaded songs and preview cache** and no backup control. Existing backend `backup_songs` unchanged. Restore has no automated implementation; UI/README explicitly explain manual extract-and-reassign recovery (avoid claiming automatic restore).
+- README highlight, settings table, Song storage and backup paths updated; CHANGELOG Unreleased entry. Tests: build, skipLibCheck typecheck, **20/20 JS** and **13/14 Python** passed (known assignment-dates baseline failure); settings-navigation and song-storage UI tests updated. Next owner decision: install test build and/or publish version.
+
 ## README current Steam Deck screenshot — 2026-12-31
 
 - Captured current Deck Home screen via owner-authorised CEF tunnel (`192.168.0.249`, `/routes/library/home`) at 12:48 PM: `assets/themedeck-hover-now-playing.png` (1281×801 PNG, 981 KiB), showing the compact Now Playing strip over the selected Road Rash tile (`Rusty Cage`). Added centered near top of README beneath the Ko-fi button; relocated the previous YouTube chooser screenshot to the **Assign music to a game** section so both are preserved. No device state changed and no release version bump needed (README/assets only).

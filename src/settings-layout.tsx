@@ -5,7 +5,8 @@ export const SETTINGS_CATEGORIES = [
   ["playback", "Playback"],
   ["appearance", "Appearance"],
   ["volume", "Volume"],
-  ["music", "Music & storage"],
+  ["music", "Music & library"],
+  ["backup", "Backup & restore"],
   ["support", "Support & about"],
 ] as const;
 export type SettingsCategory = typeof SETTINGS_CATEGORIES[number][0];

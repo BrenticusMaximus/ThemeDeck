@@ -67,7 +67,7 @@ import {
   observeExternalMedia,
   type MediaInterruptionMode,
 } from "./media-interruption";
-import { SongStorage, DeleteAssignedSong } from "./song-storage";
+import { SongStorage, SongBackup, DeleteAssignedSong } from "./song-storage";
 import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-preferences";
 import { DownloadedMusicPicker } from "./downloaded-music-picker";
 import { NavidromeMusic } from "./navidrome";
@@ -8285,7 +8285,7 @@ const Content = ({ section }: { section: SettingsCategory }) => {
       {section === "music" && <>
       <PanelSection title="Song storage">
         <PanelSectionRow><ControllerButton onClick={() => Navigation.Navigate("/themedeck/storage")}>
-          Manage songs, backups, and preview cache
+          Manage downloaded songs and preview cache
         </ControllerButton></PanelSectionRow>
       </PanelSection>
       <PanelSection title="Auto-assign missing game tracks (yt-dlp)">
@@ -8499,6 +8499,7 @@ const Content = ({ section }: { section: SettingsCategory }) => {
         </PanelSectionRow>
       </PanelSection>
       </>}
+      {section === "backup" && <SongBackup Button={ControllerButton} />}
       {section === "volume" && <>
       <PanelSection title="ThemeDeck volume">
         <PanelSectionRow>
