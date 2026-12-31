@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.4.0-settings.1 - 2026-12-31
+- Test prerelease with a compact quick-access panel: master volume first, playback switches, ambient/Store shortcuts, and Open Settings.
+- Adds a full-page settings screen with Playback, Appearance, Volume, Music & storage, and Support & about categories.
+- Uses native Steam dropdowns for single-choice settings instead of text-based radio markers.
+- Moves diagnostics and build details to Support & about; hides advanced explanations behind More info.
+- Removes duplicated ambient/Store playlist editors in favor of the shared music chooser while preserving existing preferences and assignments.
+- Makes card positioning conditional on card visibility and bulk assignment a scope selection plus Start/STOP controls.
+
 ## 4.3.1 - 2026-12-30
 - Replaces the full-size hover Now Playing card with a compact strip inside the top of the selected game poster.
 - Adds a blue outline, audio-reactive equalizer, and scrolling song titles to keep hover playback readable over varied artwork.

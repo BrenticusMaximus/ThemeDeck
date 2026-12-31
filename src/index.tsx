@@ -50,7 +50,6 @@ import {
   FaMusic,
   FaPause,
   FaPlay,
-  FaTrash,
   FaStepBackward,
   FaStepForward,
 } from "react-icons/fa";
@@ -72,6 +71,7 @@ import { SongStorage, DeleteAssignedSong } from "./song-storage";
 import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-preferences";
 import { DownloadedMusicPicker } from "./downloaded-music-picker";
 import { NavidromeMusic } from "./navidrome";
+import { SettingsChoice, SettingsHelp, SettingsLayout, type SettingsCategory } from "./settings-layout";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -6668,14 +6668,41 @@ const useNowPlayingCardSettings = (): [
 };
 
 
-const Content = () => {
+const QuickSettings = () => {
+  const [masterVolume, setMasterVolume] = useMasterVolumeSetting();
+  const [autoPlay, setAutoPlay] = useAutoPlaySetting();
+  const [hoverPlay, setHoverPlay] = useBooleanPreference(readHoverPlaySetting, persistHoverPlaySetting, HOVER_PLAY_EVENT);
+  const [ambient, setAmbient] = useGlobalAmbientEnabledSetting();
+  const [store, setStore] = useStoreTrackEnabledSetting();
+  const navigate = (path: string) => {
+    Navigation.CloseSideMenus();
+    Navigation.Navigate(path);
+  };
+  return <ScrollPanel><div className="themedeck-quick-settings" style={{ padding: "0 8px 16px" }}>
+    <PanelSection>
+      <PanelSectionRow><SliderField label="Master volume" value={masterVolume}
+        min={1} max={100} step={1} valueSuffix="%" showValue onChange={setMasterVolume} /></PanelSectionRow>
+      <PanelSectionRow><ToggleField label="Game-page autoplay" checked={autoPlay} onChange={setAutoPlay} /></PanelSectionRow>
+      <PanelSectionRow><ToggleField label="Hover music" checked={hoverPlay} onChange={setHoverPlay} /></PanelSectionRow>
+    </PanelSection>
+    <PanelSection title="Ambient & Store">
+      <PanelSectionRow><ToggleField label="Ambient music" checked={ambient}
+        onChange={value => { setAmbient(value); scheduleAutoPlaybackFromContext(); }} /></PanelSectionRow>
+      <PanelSectionRow><ControllerButton onClick={() => navigate("/themedeck/global")}>Choose ambient music…</ControllerButton></PanelSectionRow>
+      <PanelSectionRow><ToggleField label="Store music" checked={store}
+        onChange={value => { setStore(value); scheduleAutoPlaybackFromContext(); }} /></PanelSectionRow>
+      <PanelSectionRow><ControllerButton onClick={() => navigate("/themedeck/store")}>Choose Store music…</ControllerButton></PanelSectionRow>
+    </PanelSection>
+    <PanelSection><PanelSectionRow>
+      <ControllerButton onClick={() => navigate("/themedeck/settings")}>Open Settings…</ControllerButton>
+    </PanelSectionRow></PanelSection>
+  </div></ScrollPanel>;
+};
+
+const Content = ({ section }: { section: SettingsCategory }) => {
   const {
     tracks,
     setTracks,
-    globalTrack,
-    setGlobalTrack,
-    storeTrack,
-    setStoreTrack,
   } = useTrackState();
   const [library, setLibrary] = useState<GameOption[]>([]);
   const [nonSteamShortcuts, setNonSteamShortcuts] = useState<NonSteamShortcut[]>([]);
@@ -6734,6 +6761,15 @@ const Content = () => {
   });
   const bulkAssignStopRequestedRef = useRef(false);
   const bulkAssignRunIdRef = useRef(0);
+  const settingsMountedRef = useRef(true);
+  useEffect(() => {
+    settingsMountedRef.current = true;
+    return () => {
+      settingsMountedRef.current = false;
+      bulkAssignStopRequestedRef.current = true;
+      ++bulkAssignRunIdRef.current;
+    };
+  }, []);
   const [showMissingGames, setShowMissingGames] = useState(false);
   const [bulkAssignMode, setBulkAssignMode] =
     useState<BulkAssignMode>("all");
@@ -6746,7 +6782,6 @@ const Content = () => {
   const missingNameAttemptsRef = useRef<Map<number, number>>(new Map());
   const resolvingMissingNameIdsRef = useRef<Set<number>>(new Set());
   const [missingResolveInFlightCount, setMissingResolveInFlightCount] = useState(0);
-  const playback = usePlaybackStateValue();
   const pageRef = useRef<HTMLDivElement | null>(null);
   const getGameName = useCallback(
     (appId: number) => {
@@ -7192,6 +7227,7 @@ const Content = () => {
   }, []);
 
   useEffect(() => {
+    if (section !== "music") return;
     void loadLibrary();
     const intervalId = window.setInterval(() => {
       void loadLibrary();
@@ -7203,7 +7239,7 @@ const Content = () => {
       window.clearInterval(intervalId);
       window.clearTimeout(timeoutId);
     };
-  }, [loadLibrary]);
+  }, [loadLibrary, section]);
 
   const refreshYtDlpStatus = useCallback(async () => {
     try {
@@ -7215,8 +7251,8 @@ const Content = () => {
   }, []);
 
   useEffect(() => {
-    refreshYtDlpStatus();
-  }, [refreshYtDlpStatus]);
+    if (section === "support" || section === "music") void refreshYtDlpStatus();
+  }, [refreshYtDlpStatus, section]);
 
   const handleFirefoxCookiesChange = async (enabled: boolean) => {
     if (firefoxCookiesBusy) {
@@ -7547,6 +7583,7 @@ const Content = () => {
       unknownNamePattern.test(getSearchName(game).trim())
     ).length;
 
+    if (!settingsMountedRef.current) return;
     const runId = Date.now();
     bulkAssignRunIdRef.current = runId;
     bulkAssignStopRequestedRef.current = false;
@@ -7804,234 +7841,6 @@ const Content = () => {
     setTracks,
   ]);
 
-  const handleGlobalPreviewToggle = () => {
-    if (!globalTrack) return;
-    if (
-      playback.appId === GLOBAL_AMBIENT_APP_ID &&
-      playback.status === "playing"
-    ) {
-      stopPlayback(false, "handleGlobalPreviewToggle_manualPause");
-      return;
-    }
-    playTrack(
-      {
-        appId: GLOBAL_AMBIENT_APP_ID,
-        path: globalTrack.path,
-        filename: globalTrack.filename,
-        volume: globalTrack.volume,
-        startOffset: globalTrack.startOffset,
-        loop: globalTrack.loop,
-      },
-      "manual"
-    );
-  };
-
-  const handleGlobalVolumeChange = async (value: number) => {
-    if (!globalTrack) return;
-    const normalizedVolume = clamp(value / 100);
-    const nextGlobal = { ...globalTrack, volume: normalizedVolume };
-    setGlobalTrack(nextGlobal);
-    latestGlobalTrackForAutoPlay = nextGlobal;
-    applyVolumeToActiveTrack(GLOBAL_AMBIENT_APP_ID, normalizedVolume);
-    try {
-      const updated = await updateGlobalVolume(normalizedVolume);
-      const normalized = normalizeGlobalTrack(updated);
-      setGlobalTrack(normalized);
-      latestGlobalTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] global volume update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save global track volume",
-      });
-    }
-  };
-
-  const handleGlobalStartOffsetChange = async (value: number) => {
-    if (!globalTrack) return;
-    const normalizedOffset = clamp(value, 0, 30);
-    const nextGlobal = { ...globalTrack, startOffset: normalizedOffset };
-    setGlobalTrack(nextGlobal);
-    latestGlobalTrackForAutoPlay = nextGlobal;
-    applyStartOffsetToActiveTrack(GLOBAL_AMBIENT_APP_ID, normalizedOffset);
-    try {
-      const updated = await updateGlobalStartOffset(normalizedOffset);
-      const normalized = normalizeGlobalTrack(updated);
-      setGlobalTrack(normalized);
-      latestGlobalTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] global start offset update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save global song start truncation",
-      });
-    }
-  };
-
-  const handleGlobalLoopChange = async (value: boolean) => {
-    if (!globalTrack) return;
-    const nextGlobal = { ...globalTrack, loop: value };
-    setGlobalTrack(nextGlobal);
-    latestGlobalTrackForAutoPlay = nextGlobal;
-    applyLoopToActiveTrack(GLOBAL_AMBIENT_APP_ID, value);
-    try {
-      const updated = await updateGlobalLoop(value);
-      const normalized = normalizeGlobalTrack(updated);
-      setGlobalTrack(normalized);
-      latestGlobalTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] global loop update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save global track loop setting",
-      });
-    }
-  };
-
-  const handleRemoveGlobalTrack = async () => {
-    if (!globalTrack) return;
-    try {
-      const removedPath = globalTrack.path;
-      const updated = await deleteGlobalTrack();
-      const normalized = normalizeTracks(updated);
-      setTracks(normalized);
-      setGlobalTrack(null);
-      latestTracksForAutoPlay = normalized;
-      latestGlobalTrackForAutoPlay = null;
-      clearGlobalAmbientResumeSnapshot();
-      clearAudioCache(removedPath);
-      if (playback.appId === GLOBAL_AMBIENT_APP_ID) {
-        stopPlayback(true, "handleRemoveGlobalTrack");
-      }
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] remove global track failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Failed to remove global track",
-      });
-    }
-  };
-
-  const handleStorePreviewToggle = () => {
-    if (!storeTrack) return;
-    if (playback.appId === STORE_TRACK_APP_ID && playback.status === "playing") {
-      stopPlayback(false, "handleStorePreviewToggle_manualPause");
-      return;
-    }
-    playTrack(
-      {
-        appId: STORE_TRACK_APP_ID,
-        path: storeTrack.path,
-        filename: storeTrack.filename,
-        volume: storeTrack.volume,
-        startOffset: storeTrack.startOffset,
-        loop: storeTrack.loop,
-      },
-      "manual"
-    );
-  };
-
-  const handleStoreVolumeChange = async (value: number) => {
-    if (!storeTrack) return;
-    const normalizedVolume = clamp(value / 100);
-    const nextStore = { ...storeTrack, volume: normalizedVolume };
-    setStoreTrack(nextStore);
-    latestStoreTrackForAutoPlay = nextStore;
-    applyVolumeToActiveTrack(STORE_TRACK_APP_ID, normalizedVolume);
-    try {
-      const updated = await updateStoreVolume(normalizedVolume);
-      const normalized = normalizeGlobalTrack(updated);
-      setStoreTrack(normalized);
-      latestStoreTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] store volume update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save store track volume",
-      });
-    }
-  };
-
-  const handleStoreStartOffsetChange = async (value: number) => {
-    if (!storeTrack) return;
-    const normalizedOffset = clamp(value, 0, 30);
-    const nextStore = { ...storeTrack, startOffset: normalizedOffset };
-    setStoreTrack(nextStore);
-    latestStoreTrackForAutoPlay = nextStore;
-    applyStartOffsetToActiveTrack(STORE_TRACK_APP_ID, normalizedOffset);
-    try {
-      const updated = await updateStoreStartOffset(normalizedOffset);
-      const normalized = normalizeGlobalTrack(updated);
-      setStoreTrack(normalized);
-      latestStoreTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] store start offset update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save store song start truncation",
-      });
-    }
-  };
-
-  const handleStoreLoopChange = async (value: boolean) => {
-    if (!storeTrack) return;
-    const nextStore = { ...storeTrack, loop: value };
-    setStoreTrack(nextStore);
-    latestStoreTrackForAutoPlay = nextStore;
-    applyLoopToActiveTrack(STORE_TRACK_APP_ID, value);
-    try {
-      const updated = await updateStoreLoop(value);
-      const normalized = normalizeGlobalTrack(updated);
-      setStoreTrack(normalized);
-      latestStoreTrackForAutoPlay = normalized;
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] store loop update failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Couldn't save store track loop setting",
-      });
-    }
-  };
-
-  const handleRemoveStoreTrack = async () => {
-    if (!storeTrack) return;
-    try {
-      const removedPath = storeTrack.path;
-      const updated = await deleteStoreTrack();
-      const normalized = normalizeTracks(updated);
-      setTracks(normalized);
-      setStoreTrack(null);
-      latestTracksForAutoPlay = normalized;
-      latestStoreTrackForAutoPlay = null;
-      clearAudioCache(removedPath);
-      if (playback.appId === STORE_TRACK_APP_ID) {
-        stopPlayback(true, "handleRemoveStoreTrack");
-      }
-      window.dispatchEvent(new Event(TRACKS_UPDATED_EVENT));
-      scheduleAutoPlaybackFromContext();
-    } catch (error) {
-      console.error("[ThemeDeck] remove store track failed", error);
-      toaster.toast({
-        title: "ThemeDeck",
-        body: "Failed to remove store track",
-      });
-    }
-  };
-
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       focusFirstInteractiveElement(
@@ -8043,7 +7852,7 @@ const Content = () => {
   }, []);
 
   return (
-    <ScrollPanel>
+    <>
       <div
         ref={pageRef}
         className="themedeck-main"
@@ -8093,7 +7902,8 @@ const Content = () => {
           word-break: break-word !important;
         }
       `}</style>
-      <PanelSection>
+      {section === "support" && <>
+      <PanelSection title="About ThemeDeck">
         <PanelSectionRow>
           <div style={{ width: "100%", paddingTop: "0.2rem" }}>
             <div style={{ fontSize: "0.95rem", fontWeight: 700 }}>
@@ -8131,7 +7941,7 @@ const Content = () => {
                 gap: "0.35rem",
               }}
             >
-              <button
+              <ControllerButton
                 className="DialogButton themedeck-fit themedeck-wrap"
                 onClick={handleCopyErrorLog}
                 disabled={errorLogBusy !== null}
@@ -8145,8 +7955,8 @@ const Content = () => {
                 {errorLogBusy === "copy"
                   ? "Copying full error log..."
                   : "Copy full error log"}
-              </button>
-              <button
+              </ControllerButton>
+              <ControllerButton
                 className="DialogButton themedeck-fit themedeck-wrap"
                 onClick={handleSaveErrorLog}
                 disabled={errorLogBusy !== null}
@@ -8160,8 +7970,8 @@ const Content = () => {
                 {errorLogBusy === "save"
                   ? "Saving full error log..."
                   : "Save full error log to file"}
-              </button>
-              <button
+              </ControllerButton>
+              <ControllerButton
                 className="DialogButton themedeck-fit themedeck-wrap"
                 onClick={handleToggleErrorLog}
                 disabled={errorLogBusy !== null}
@@ -8177,7 +7987,7 @@ const Content = () => {
                   : errorLogVisible
                     ? "Hide full error log"
                     : "Show full error log"}
-              </button>
+              </ControllerButton>
             </div>
             {errorLogStatus ? (
               <div
@@ -8225,12 +8035,14 @@ const Content = () => {
           </div>
         </PanelSectionRow>
       </PanelSection>
-      <div style={{ marginTop: "-0.75rem" }}>
+      </>}
+      <div>
         <PanelSection>
+          {section === "playback" && <>
           <PanelSectionRow>
             <ToggleField
               checked={autoPlay}
-              label="Auto play on game page"
+              label="Game-page autoplay"
               description="Start music as soon as you open a game's details view."
               onChange={(value) => setAutoPlay(value)}
             />
@@ -8238,92 +8050,36 @@ const Content = () => {
           <PanelSectionRow>
             <ToggleField
               checked={hoverPlay}
-              label="Play music when hovering over a game"
-              description="Play assigned music when you hover over a game tile or highlight it with a controller on Home or in your Library. Off by default."
+              label="Hover music"
+              description="Play assigned music when highlighting a game on Home or in your Library."
               onChange={setHoverPlay}
             />
           </PanelSectionRow>
-          {hoverPlay && (
+          </>}
+          {section === "appearance" && (
             <PanelSectionRow>
               <ToggleField
                 checked={hoverCard}
-                label="Show Now Playing card for hover music"
-                description="Show the song card on Home and in the Library while hover music plays. Turn off to play hover music without the card."
+                 label="Show hover Now Playing strip"
+                 description="Display the song on the selected poster when hover music is enabled."
                 onChange={setHoverCard}
               />
             </PanelSectionRow>
           )}
-          <PanelSectionRow>
-            <div style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600 }}>
-                Stop music after pressing Play
-              </div>
-              <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
-                Choose when ThemeDeck music should stop during game launch:
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
-                  marginTop: "0.45rem",
-                }}
-                role="radiogroup"
-                aria-label="Stop music timing on launch"
-              >
-                {(
-                  [
-                    {
-                      value: "launch_start",
-                      label: "At launch start",
-                    },
-                    {
-                      value: "game_started",
-                      label: "At launch finish",
-                    },
-                  ] as Array<{ value: LaunchStopMode; label: string }>
-                ).map((option) => (
-                  <button
-                    key={option.value}
-                    className="DialogButton themedeck-fit themedeck-wrap"
-                    onClick={() => setLaunchStopMode(option.value)}
-                    role="radio"
-                    aria-checked={launchStopMode === option.value}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      justifyContent: "flex-start",
-                      width: "100%",
-                      boxSizing: "border-box",
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                      fontSize: "0.92rem",
-                      paddingRight: "0.65rem",
-                      paddingLeft: "0.65rem",
-                      border:
-                        launchStopMode === option.value
-                          ? "1px solid rgba(120, 180, 255, 0.85)"
-                          : undefined,
-                    }}
-                  >
-                    <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
-                      {launchStopMode === option.value ? "(x)" : "( )"}
-                    </span>
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </PanelSectionRow>
-          <PanelSectionRow>
+          {section === "playback" && <PanelSectionRow>
+            <SettingsChoice label="Stop music after pressing Play" value={launchStopMode}
+              options={[{ value: "launch_start", label: "At launch start" }, { value: "game_started", label: "At launch finish" }]}
+              onChange={setLaunchStopMode} />
+          </PanelSectionRow>}
+          {section === "playback" && <PanelSectionRow>
             <ToggleField
               checked={backgroundMusic}
               label="Allow music while games/apps run in the background"
               description="Resume music when browsing Steam while a game or app is still running. Stops when you return to the game."
               onChange={setBackgroundMusic}
             />
-          </PanelSectionRow>
+          </PanelSectionRow>}
+          {section === "appearance" && <>
           <PanelSectionRow>
             <ToggleField
               checked={nowPlayingCardSettings.enabled}
@@ -8332,63 +8088,12 @@ const Content = () => {
               onChange={(value) => updateNowPlayingCardSettings({ enabled: value })}
             />
           </PanelSectionRow>
-          <PanelSectionRow>
+          {nowPlayingCardSettings.enabled && <PanelSectionRow>
             <div style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600 }}>Now playing card anchor</div>
-              <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
-                Choose where the card starts before fine-tuning offsets.
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
-                  marginTop: "0.45rem",
-                }}
-                role="radiogroup"
-                aria-label="Now playing card anchor"
-              >
-                {(
-                  [
-                    { value: "top_left", label: "Top left" },
-                    { value: "top_right", label: "Top right" },
-                    { value: "bottom_left", label: "Bottom left" },
-                    { value: "bottom_right", label: "Bottom right" },
-                  ] as Array<{ value: NowPlayingCardAnchor; label: string }>
-                ).map((option) => (
-                  <button
-                    key={option.value}
-                    className="DialogButton themedeck-fit themedeck-wrap"
-                    onClick={() =>
-                      updateNowPlayingCardSettings({ anchor: option.value })
-                    }
-                    role="radio"
-                    aria-checked={nowPlayingCardSettings.anchor === option.value}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      justifyContent: "flex-start",
-                      width: "100%",
-                      boxSizing: "border-box",
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                      fontSize: "0.92rem",
-                      paddingRight: "0.65rem",
-                      paddingLeft: "0.65rem",
-                      border:
-                        nowPlayingCardSettings.anchor === option.value
-                          ? "1px solid rgba(120, 180, 255, 0.85)"
-                          : undefined,
-                    }}
-                  >
-                    <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
-                      {nowPlayingCardSettings.anchor === option.value ? "(x)" : "( )"}
-                    </span>
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-              </div>
+              <SettingsChoice label="Card anchor" value={nowPlayingCardSettings.anchor}
+                options={[{ value: "top_left", label: "Top left" }, { value: "top_right", label: "Top right" },
+                  { value: "bottom_left", label: "Bottom left" }, { value: "bottom_right", label: "Bottom right" }]}
+                onChange={anchor => updateNowPlayingCardSettings({ anchor })} />
               <div style={{ marginTop: "0.35rem" }}>
                 <SliderField
                   value={Math.round(nowPlayingCardSettings.offsetX)}
@@ -8432,7 +8137,9 @@ const Content = () => {
                 />
               </div>
             </div>
-          </PanelSectionRow>
+          </PanelSectionRow>}
+          </>}
+          {section === "playback" && <>
           <PanelSectionRow>
             <ToggleField
               checked={globalAmbientEnabled}
@@ -8467,78 +8174,18 @@ const Content = () => {
             />
           </PanelSectionRow>
           <PanelSectionRow>
-            <div style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600 }}>
-                Global/ambient interruption behavior
-              </div>
-              <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
-                When game/store music interrupts global ambient:
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
-                  marginTop: "0.45rem",
-                }}
-                role="radiogroup"
-                aria-label="Global ambient interruption behavior"
-              >
-                {(
-                  [
-                    {
-                      value: "stop",
-                      label: "Stop (restart)",
-                    },
-                    {
-                      value: "pause",
-                      label: "Pause",
-                    },
-                    {
-                      value: "mute",
-                      label: "Mute",
-                    },
-                  ] as Array<{ value: AmbientInterruptionMode; label: string }>
-                ).map((option) => (
-                  <button
-                    key={option.value}
-                    className="DialogButton themedeck-fit themedeck-wrap"
-                    onClick={() => setAmbientInterruptionMode(option.value)}
-                    role="radio"
-                    aria-checked={ambientInterruptionMode === option.value}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      justifyContent: "flex-start",
-                      width: "100%",
-                      boxSizing: "border-box",
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                      fontSize: "0.92rem",
-                      paddingRight: "0.65rem",
-                      paddingLeft: "0.65rem",
-                      border:
-                        ambientInterruptionMode === option.value
-                          ? "1px solid rgba(120, 180, 255, 0.85)"
-                          : undefined,
-                    }}
-                  >
-                    <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
-                      {ambientInterruptionMode === option.value ? "(x)" : "( )"}
-                    </span>
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <SettingsChoice label="Ambient interruption" description="When game or Store music takes over."
+              value={ambientInterruptionMode} options={[{ value: "stop", label: "Stop and restart" },
+                { value: "pause", label: "Pause" }, { value: "mute", label: "Mute" }]}
+              onChange={setAmbientInterruptionMode} />
           </PanelSectionRow>
           <PanelSectionRow>
             <div style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600 }}>
-                Pause or mute music for other media
-              </div>
-              <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
+              <SettingsChoice label="Other media interruption" description="Pause or mute ambient and Store music for other audio."
+                value={mediaInterruptionMode} options={[{ value: "off", label: "Off" },
+                  { value: "pause", label: "Pause music" }, { value: "mute", label: "Mute music" }]}
+                onChange={setMediaInterruptionMode} />
+              <SettingsHelp>
                 Off by default. When enabled, global/ambient and Store music
                 pause or mute while audible video or audio plays in the Steam
                 UI or Store. ThemeDeck's own audio and paused, muted, silent,
@@ -8546,68 +8193,13 @@ const Content = () => {
                 unless it was stopped, changed, or you paused it yourself.
                 Cross-origin Store content that Steam blocks from inspection
                 may not be detected.
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.35rem",
-                  marginTop: "0.45rem",
-                }}
-                role="radiogroup"
-                aria-label="Other media interruption behavior"
-              >
-                {(
-                  [
-                    {
-                      value: "off",
-                      label: "Off (default)",
-                    },
-                    {
-                      value: "pause",
-                      label: "Pause music",
-                    },
-                    {
-                      value: "mute",
-                      label: "Mute music",
-                    },
-                  ] as Array<{ value: MediaInterruptionMode; label: string }>
-                ).map((option) => (
-                  <button
-                    key={option.value}
-                    className="DialogButton themedeck-fit themedeck-wrap"
-                    onClick={() => setMediaInterruptionMode(option.value)}
-                    role="radio"
-                    aria-checked={mediaInterruptionMode === option.value}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      justifyContent: "flex-start",
-                      width: "100%",
-                      boxSizing: "border-box",
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                      fontSize: "0.92rem",
-                      paddingRight: "0.65rem",
-                      paddingLeft: "0.65rem",
-                      border:
-                        mediaInterruptionMode === option.value
-                          ? "1px solid rgba(120, 180, 255, 0.85)"
-                          : undefined,
-                    }}
-                  >
-                    <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
-                      {mediaInterruptionMode === option.value ? "(x)" : "( )"}
-                    </span>
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-              </div>
+              </SettingsHelp>
             </div>
           </PanelSectionRow>
+          </>}
+          {section === "music" && <>
           <PanelSectionRow>
-            <button
+            <ControllerButton
               className="DialogButton themedeck-fit themedeck-wrap"
               onClick={() => Navigation.Navigate("/themedeck/global")}
               style={{
@@ -8618,10 +8210,10 @@ const Content = () => {
               }}
             >
               Choose global/ambient track...
-            </button>
+            </ControllerButton>
           </PanelSectionRow>
           <PanelSectionRow>
-            <button
+            <ControllerButton
               className="DialogButton themedeck-fit themedeck-wrap"
               onClick={() => Navigation.Navigate("/themedeck/store")}
               style={{
@@ -8632,8 +8224,10 @@ const Content = () => {
               }}
             >
               Choose store-only track...
-            </button>
+            </ControllerButton>
           </PanelSectionRow>
+          </>}
+          {section === "support" && <>
           <PanelSectionRow>
             <ToggleField
               checked={Boolean(ytDlpStatus.firefox_cookies_enabled)}
@@ -8668,7 +8262,7 @@ const Content = () => {
                   ytDlpStatus.firefox_cookies_enabled ? "enabled" : "disabled"
                 }`}
               </div>
-              <button
+              <ControllerButton
                 className="DialogButton themedeck-fit themedeck-wrap"
                 onClick={handleUpdateYtDlp}
                 disabled={ytDlpBusy}
@@ -8682,11 +8276,13 @@ const Content = () => {
                 }}
               >
                 {ytDlpBusy ? "Updating..." : "Update YouTube support"}
-              </button>
+              </ControllerButton>
             </div>
           </PanelSectionRow>
+          </>}
         </PanelSection>
       </div>
+      {section === "music" && <>
       <PanelSection title="Song storage">
         <PanelSectionRow><ControllerButton onClick={() => Navigation.Navigate("/themedeck/storage")}>
           Manage songs, backups, and preview cache
@@ -8732,52 +8328,18 @@ const Content = () => {
                 ? ` (including ${eligibleNonSteamShortcuts.length} non-Steam)`
                 : ""}
             </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.35rem",
-                marginTop: "0.5rem",
-              }}
-            >
-              {(
-                [
-                  { value: "all", label: "Download music for all games" },
-                  {
-                    value: "installed",
-                    label: "Download music only for installed games",
-                  },
-                  {
-                    value: "uninstalled",
-                    label: "Download music only for uninstalled games",
-                  },
-                ] as Array<{ value: BulkAssignMode; label: string }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  className="DialogButton themedeck-fit themedeck-wrap"
-                  onClick={() => {
-                    void handleBulkAssign(option.value);
-                  }}
-                  style={{
-                    textAlign: "left",
-                    fontSize: "0.92rem",
-                    paddingRight: "0.8rem",
-                    paddingLeft: "0.8rem",
-                    minHeight: "2.8rem",
-                    display: "block",
-                    border:
-                      bulkAssignMode === option.value
-                        ? "1px solid rgba(98, 168, 255, 0.9)"
-                        : "1px solid rgba(255, 255, 255, 0.12)",
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <SettingsChoice label="Games to include" value={bulkAssignMode} onChange={setBulkAssignMode}
+              disabled={bulkAssign.running}
+              options={[{ value: "all", label: "All games" }, { value: "installed", label: "Installed games" },
+                { value: "uninstalled", label: "Uninstalled games" }]} />
+            <ControllerButton disabled={bulkAssign.running} onClick={() => void handleBulkAssign(bulkAssignMode)}>
+              Start auto-assign
+            </ControllerButton>
+            <div style={{ fontSize: 12, opacity: 0.75, marginTop: 8 }}>
+              Keep this settings page open while assigning. Leaving stops after the current operation.
             </div>
-            <div style={{ marginTop: "0.5rem" }}>
-              <button
+            {bulkAssign.running && <div style={{ marginTop: "0.5rem" }}>
+              <ControllerButton
                 className="DialogButton themedeck-fit themedeck-wrap"
                 onClick={handleStopBulkAssign}
                 disabled={!bulkAssign.running}
@@ -8789,8 +8351,8 @@ const Content = () => {
                 }}
               >
                 STOP
-              </button>
-            </div>
+              </ControllerButton>
+            </div>}
             {(bulkAssign.running || bulkAssign.message) && (
               <div style={{ marginTop: "0.55rem" }}>
                 <div
@@ -8850,7 +8412,7 @@ const Content = () => {
               gap: "0.45rem",
             }}
           >
-            <button
+            <ControllerButton
               className="DialogButton themedeck-fit themedeck-wrap"
               onClick={() => setShowMissingGames((prev) => !prev)}
               style={{
@@ -8861,7 +8423,7 @@ const Content = () => {
               }}
             >
               {showMissingGames ? "Hide games without music" : "Show games without music"}
-            </button>
+            </ControllerButton>
             {showMissingGames ? (
               <div
                 style={{
@@ -8936,295 +8498,20 @@ const Content = () => {
           </div>
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Global / ambient track">
-        {!globalTrack ? (
-          <PanelSectionRow>
-            <div>No global track selected.</div>
-          </PanelSectionRow>
-        ) : (
-          <PanelSectionRow>
-            <Focusable style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>
-                {globalTrack.filename}
-              </div>
-              <div style={{ opacity: 0.8, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
-                {globalTrack.path}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "0.5rem",
-                  marginTop: "0.5rem",
-                  flexWrap: "nowrap",
-                }}
-              >
-                <button
-                  className="DialogButton"
-                  style={{
-                    width: "3rem",
-                    height: "2.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 0,
-                  }}
-                  title={
-                    playback.appId === GLOBAL_AMBIENT_APP_ID &&
-                    playback.status === "playing"
-                      ? "Pause preview"
-                      : "Preview track"
-                  }
-                  onClick={handleGlobalPreviewToggle}
-                >
-                  {playback.appId === GLOBAL_AMBIENT_APP_ID &&
-                  playback.status === "playing" ? (
-                    <FaPause />
-                  ) : (
-                    <FaPlay />
-                  )}
-                </button>
-                <button
-                  className="DialogButton"
-                  style={{
-                    width: "3rem",
-                    height: "2.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 0,
-                  }}
-                  title="Remove global ambient music"
-                  onClick={handleRemoveGlobalTrack}
-                >
-                  <FaTrash />
-                </button>
-              </div>
-              <div style={{ marginTop: "0.5rem" }}>
-                <SliderField
-                  value={Math.round(globalTrack.volume * 100)}
-                  label="Volume"
-                  min={0}
-                  max={100}
-                  step={5}
-                  valueSuffix="%"
-                  showValue
-                  onChange={handleGlobalVolumeChange}
-                />
-              </div>
-              <div style={{ marginTop: "0.35rem" }}>
-                <SliderField
-                  value={globalTrack.startOffset}
-                  label="Start skip"
-                  min={0}
-                  max={30}
-                  step={0.25}
-                  valueSuffix="s"
-                  showValue
-                  onChange={handleGlobalStartOffsetChange}
-                />
-              </div>
-              <div style={{ marginTop: "0.35rem" }}>
-                <ToggleField
-                  checked={globalTrack.loop}
-                  label="Loop track"
-                  description="Play continuously when this track is active."
-                  onChange={handleGlobalLoopChange}
-                />
-              </div>
-            </Focusable>
-          </PanelSectionRow>
-        )}
-      </PanelSection>
-      <PanelSection title="Store-only track">
-        {!storeTrack ? (
-          <PanelSectionRow>
-            <div>No store-only track selected.</div>
-          </PanelSectionRow>
-        ) : (
-          <PanelSectionRow>
-            <Focusable style={{ width: "100%" }}>
-              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>
-                {storeTrack.filename}
-              </div>
-              <div style={{ opacity: 0.8, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
-                {storeTrack.path}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "0.5rem",
-                  marginTop: "0.5rem",
-                  flexWrap: "nowrap",
-                }}
-              >
-                <button
-                  className="DialogButton"
-                  style={{
-                    width: "3rem",
-                    height: "2.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 0,
-                  }}
-                  title={
-                    playback.appId === STORE_TRACK_APP_ID &&
-                    playback.status === "playing"
-                      ? "Pause preview"
-                      : "Preview track"
-                  }
-                  onClick={handleStorePreviewToggle}
-                >
-                  {playback.appId === STORE_TRACK_APP_ID &&
-                  playback.status === "playing" ? (
-                    <FaPause />
-                  ) : (
-                    <FaPlay />
-                  )}
-                </button>
-                <button
-                  className="DialogButton"
-                  style={{
-                    width: "3rem",
-                    height: "2.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 0,
-                  }}
-                  title="Remove store-only music"
-                  onClick={handleRemoveStoreTrack}
-                >
-                  <FaTrash />
-                </button>
-              </div>
-              <div style={{ marginTop: "0.5rem" }}>
-                <SliderField
-                  value={Math.round(storeTrack.volume * 100)}
-                  label="Volume"
-                  min={0}
-                  max={100}
-                  step={5}
-                  valueSuffix="%"
-                  showValue
-                  onChange={handleStoreVolumeChange}
-                />
-              </div>
-              <div style={{ marginTop: "0.35rem" }}>
-                <SliderField
-                  value={storeTrack.startOffset}
-                  label="Start skip"
-                  min={0}
-                  max={30}
-                  step={0.25}
-                  valueSuffix="s"
-                  showValue
-                  onChange={handleStoreStartOffsetChange}
-                />
-              </div>
-              <div style={{ marginTop: "0.35rem" }}>
-                <ToggleField
-                  checked={storeTrack.loop}
-                  label="Loop track"
-                  description="Play continuously when this track is active."
-                  onChange={handleStoreLoopChange}
-                />
-              </div>
-            </Focusable>
-          </PanelSectionRow>
-        )}
-      </PanelSection>
+      </>}
+      {section === "volume" && <>
       <PanelSection title="ThemeDeck volume">
         <PanelSectionRow>
           <div style={{ width: "100%" }}>
-            <div style={{ fontWeight: 600 }}>Volume mode</div>
-            <div style={{ opacity: 0.8, fontSize: "0.85rem" }}>
-              Choose how master volume, scope levels, and each playlist's Volume
-              combine. Default keeps the legacy Master override behavior.
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.35rem",
-                marginTop: "0.45rem",
-              }}
-              role="radiogroup"
-              aria-label="Volume mode"
-            >
-              {(
-                [
-                  {
-                    value: "override",
-                    label: "Master override (legacy)",
-                    description:
-                      "At master 100%, playlist volume is used; below 100%, master replaces playlist volume. Scope level multiplies the result.",
-                  },
-                  {
-                    value: "multiply",
-                    label: "Multiply",
-                    description:
-                      "Master × scope level × playlist volume, capped at 100%.",
-                  },
-                  {
-                    value: "track-priority",
-                    label: "Playlist priority",
-                    description:
-                      "A playlist volume below 100% replaces master; at 100%, master is used. Scope level multiplies the result.",
-                  },
-                ] as Array<{
-                  value: VolumeMode;
-                  label: string;
-                  description: string;
-                }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  className="DialogButton themedeck-fit themedeck-wrap"
-                  onClick={() => setVolumeMode(option.value)}
-                  role="radio"
-                  aria-checked={volumeMode === option.value}
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: "0.5rem",
-                    justifyContent: "flex-start",
-                    width: "100%",
-                    boxSizing: "border-box",
-                    whiteSpace: "normal",
-                    textAlign: "left",
-                    fontSize: "0.92rem",
-                    paddingRight: "0.65rem",
-                    paddingLeft: "0.65rem",
-                    border:
-                      volumeMode === option.value
-                        ? "1px solid rgba(120, 180, 255, 0.85)"
-                        : undefined,
-                  }}
-                >
-                  <span style={{ minWidth: "1.4rem", textAlign: "center" }}>
-                    {volumeMode === option.value ? "(x)" : "( )"}
-                  </span>
-                  <span
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "0.1rem",
-                    }}
-                  >
-                    <span>{option.label}</span>
-                    <span
-                      style={{
-                        opacity: 0.75,
-                        fontSize: "0.78rem",
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      {option.description}
-                    </span>
-                  </span>
-                </button>
-              ))}
+            <SettingsChoice label="Volume mode" value={volumeMode} onChange={setVolumeMode}
+              options={[{ value: "override", label: "Master override (legacy)" }, { value: "multiply", label: "Multiply" },
+                { value: "track-priority", label: "Playlist priority" }]} />
+            <div style={{ opacity: 0.8, fontSize: 13, marginTop: 8 }}>
+              {volumeMode === "override"
+                ? "Below 100%, master replaces playlist volume. At 100%, the playlist volume is used."
+                : volumeMode === "multiply"
+                  ? "Master × scope level × playlist volume."
+                  : "A playlist volume below 100% replaces master; otherwise master is used."}
             </div>
           </div>
         </PanelSectionRow>
@@ -9232,7 +8519,7 @@ const Content = () => {
           <div style={{ width: "100%" }}>
             <SliderField
               value={masterVolume}
-              label="Master volume override"
+              label="Master volume"
               min={1}
               max={100}
               step={1}
@@ -9279,18 +8566,19 @@ const Content = () => {
               showValue
               onChange={setStoreVolumeLevel}
             />
-            <div style={{ opacity: 0.78, fontSize: "0.84rem", marginTop: "0.35rem" }}>
+            <SettingsHelp>
               Final volume = selected mode result × scope level, capped at 100%.
               A scope level of 0 always mutes that music. Playlist volume 0
               mutes in Multiply and Playlist priority modes; legacy Master
               override still takes precedence when master is below 100%.
               Boost above 100% is not included.
-            </div>
+            </SettingsHelp>
           </div>
         </PanelSectionRow>
       </PanelSection>
+      </>}
       </div>
-    </ScrollPanel>
+    </>
   );
 };
 
@@ -10685,6 +9973,11 @@ export default definePlugin(() => {
     { exact: true }
   );
   routerHook.addRoute(
+    "/themedeck/settings",
+    () => <SettingsLayout>{section => <Content section={section} />}</SettingsLayout>,
+    { exact: true }
+  );
+  routerHook.addRoute(
     "/themedeck/:appid",
     () => <ChangeTheme />,
     { exact: true }
@@ -10695,13 +9988,10 @@ export default definePlugin(() => {
     titleView: (
       <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.1 }}>
         <div className={staticClasses.Title}>ThemeDeck</div>
-        <div style={{ fontSize: "0.68rem", opacity: 0.72, marginTop: "0.1rem" }}>
-          {BUILD_LABEL.replace(/^ThemeDeck Build\s*/, "")}
-        </div>
       </div>
     ),
     icon: <FaMusic />,
-    content: <Content />,
+    content: <QuickSettings />,
     onDismount() {
       routerHook.removeGlobalComponent("ThemeDeckNowPlaying");
       stopDeckShelves();
@@ -10733,6 +10023,7 @@ export default definePlugin(() => {
       try {
         routerHook.removeRoute("/themedeck/store");
         routerHook.removeRoute("/themedeck/storage");
+        routerHook.removeRoute("/themedeck/settings");
       } catch (error) {
         console.error("[ThemeDeck] remove store route failed", error);
       }

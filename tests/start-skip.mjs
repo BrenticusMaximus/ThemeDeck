@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/index.tsx", import.meta.url), "utf8");
 const sliders = source.match(/<SliderField\b[^>]*label="Start skip"[^>]*\/>/g) ?? [];
-assert.equal(sliders.length, 3, "global, store, and game start-skip controls");
+assert.equal(sliders.length, 1, "one shared playlist editor for game, ambient, and Store start skip");
+assert.match(source, /const ChangeGlobalTheme = \(\) => <ChangeTheme scope="global"/);
+assert.match(source, /const ChangeStoreTheme = \(\) => <ChangeTheme scope="store"/);
 for (const slider of sliders) {
   assert.match(slider, /step=\{0\.25\}/);
   assert.match(slider, /value=\{(?:globalTrack|storeTrack|track)\.startOffset\}/);

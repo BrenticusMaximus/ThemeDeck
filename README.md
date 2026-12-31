@@ -16,6 +16,22 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 3. In **Decky Settings → Developer**, select **Install Plugin from ZIP File** and choose the downloaded package.
 4. Open **ThemeDeck** from the Decky panel to configure playback, or go straight to a game to assign your first song. Local files work without setting up YouTube. To upgrade, install the new release ZIP the same way; existing assignments and settings are preserved.
 
+## Settings navigation (4.4.0-settings.1 test build)
+
+The opening Decky panel now contains **Master volume**, **Game-page autoplay**, **Hover music**, ambient/Store enable switches and music shortcuts, and **Open Settings…**.
+
+**Open Settings…** opens a full-page, controller-friendly screen:
+
+| Category | Controls |
+| --- | --- |
+| Playback | Autoplay, hover playback, launch stop timing, background music, ambient/Store enable switches, and interruption behavior |
+| Appearance | Game-page card and hover strip visibility; card anchor, offsets, and width when the card is enabled |
+| Volume | Volume mode, master volume, and game/ambient/Store scope levels |
+| Music & storage | Ambient/Store playlist shortcuts, song storage, and bulk auto-assignment |
+| Support & about | Build details, assignment help, diagnostics, YouTube support, and Firefox cookies |
+
+Single-choice settings use Steam dropdowns instead of text-based radio markers. Choose a bulk-assignment scope and then **Start auto-assign**; **STOP** appears while running. Playlist volume, start skip, looping, and song removal remain in the existing music chooser rather than being repeated in the quick panel. Advanced explanations are available under **More info**. Existing preferences and assignments are retained.
+
 ## Assign music to a game
 
 1. Highlight a game on **Home** or in the **Library** and press **Start/Menu**, or open the gear on its game page. Select **Choose ThemeDeck music...** below **Manage**. The game does not have to be installed.
