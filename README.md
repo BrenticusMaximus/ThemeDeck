@@ -5,7 +5,7 @@
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
-<a href='https://ko-fi.com/brenticusmaximus' target='_blank' rel='noopener noreferrer'><img height='36' alt='Tip Me on Ko-fi' src='https://img.shields.io/badge/Tip%20Me%20on%20Ko--fi-5cb85c?style=for-the-badge&logo=kofi&logoColor=white' /></a>
+<p align='center'><a href='https://ko-fi.com/U6U516PSAI' target='_blank' rel='noopener noreferrer'><img height='36' alt='Tip me on Ko-fi!' src='https://img.shields.io/badge/Tip%20me%20on%20Ko--fi%21-72a4f2?style=for-the-badge&logo=kofi&logoColor=white' /></a></p>
 
 ![ThemeDeck in Steam Gaming Mode](https://images.steamusercontent.com/ugc/10246844756434218824/5BE3695A090A9AD263F22EE5F73C7CDA3B84CEB0/?imw=5000&imh=5000&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false)
 

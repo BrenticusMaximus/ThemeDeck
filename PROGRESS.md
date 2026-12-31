@@ -14,7 +14,7 @@
 
 ## README Ko-fi placement — 2026-12-31
 
-- Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main` (fast-forwarded to `feat/settings-navigation`). Uses the supplied account `brenticusmaximus` and a static green `#5cb85c` **Tip Me on Ko-fi** shield (white text, Ko-fi logo) because GitHub Markdown strips script overlays. Removed the old bottom button. No plugin UI or release version changes.
+- Moved the Ko-fi link from the bottom of the GitHub README to directly below the intro in commit `f777706` on `main`. Owner then supplied the Widget_2 script and requested centered placement; updated to a centered static button with the script's exact text **Tip me on Ko-fi!**, `#72a4f2` background, white text, Ko-fi logo, and link `https://ko-fi.com/U6U516PSAI`. GitHub Markdown strips script overlays, so the static equivalent is required. No plugin UI or release version changes.
 
 ## Current local baseline — 2026-12-31
 
