@@ -1,5 +1,12 @@
 # ThemeDeck handoff — 2026-12-30
 
+## Deck Shelves feedback adopted — local branch 2026-12-31
+
+- Owner asked to adopt Deck Shelves maintainer feedback in issue #51 comment 8252595489 and draft PR #64 (santojon, `deck-shelves-fixes`, commit `a7e5695`). Branch **fix/deck-shelves-feedback** from `4235a8a`; adapted PR diff to current `src/deck-shelves.ts` and `tests/deck-shelves-v5.mjs` without merging/closing PR #64 yet.
+- Changes: optional `registerTranslations`+pt-BR labels; `without-music` source uses `appStore.allApps` (`app_type` 1 or 1073741824) and keeps `m_mapAppOverview`/backend fallback; raw `themedeck.music-assigned` field is sort-only with host-prefixed display names removed; failed initial assignment read throws to host for retry while later failures use snapshot. Existing IDs/direct registration/no dependency preserved.
+- Current package remains 4.5.2 (local build not published); CHANGELOG Unreleased updated. Build, skipLibCheck typecheck, **all 21 JS**, **15/16 Python** (known `assignment-dates.py:32` failure), diff check passed. Build stamped `2026-12-31-141754-EST`.
+- Local test build installed on Deck via Decky Loader native route (no sudo) from `/home/deck/homebrew/ThemeDeck-staging-deck-shelves/ThemeDeck-deck-shelves-test.zip` (2,560,215 bytes, SHA-256 `d6189731683e134f737b374750ee2e48fdb4992f326e03faa8b641a0f9cda3b1`); installed frontend SHA-256 `f5d404f61d5d6f270e3d4c25fc6897daf4c59f808ae857c12358e742c7775f7c`, package unchanged 4.5.2. Live Deck Shelves v5 host verified: ThemeDeck provider field names no longer have duplicate prefix (`Has music assigned` uses only `sort`; `Music assigned date`/`App ID`), three sources intact, `appStore.allApps` length 392 vs live library types 241 incl 12 non-Steam, `themedeck.without-music` resolved 219 IDs incl 8 non-Steam (consistent with assigned games), pt-BR registration added. No user settings/assignments changed. Owner decision pending on publishing follow-up/replying on PR #64 (PR not merged/closed).
+
 ## README Ko-fi duplicate button — 2026-12-31
 
 - Added the same centered **Tip me on Ko-fi!** button image/link at the bottom of README in addition to the top placement; README/docs only, no plugin change.

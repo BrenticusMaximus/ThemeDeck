@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Adopts Deck Shelves feedback from santojon: "Games without music" reads Steam's `appStore.allApps` when available (with older `m_mapAppOverview`/backend fallback), reports a failed first assignment read so Deck Shelves retries, removes duplicated `ThemeDeck:` field prefixes and duplicate filter entry, and adds Brazilian Portuguese names via `registerTranslations`. Source/filter/sort/field IDs and optional Deck Shelves integration are unchanged.
+
 ## 4.5.2 - 2026-12-31
 - Adds a permanent **ThemeDeck version** panel at the top of quick settings showing version, build date, latest-version status, and a check/update button; its update button opens the expanded settings directly to **Updates**.
 - Adds an **Updates** settings category and moves YouTube support status, yt-dlp update, and Firefox cookies there from Support & about; the expanded settings version panel can perform the update.

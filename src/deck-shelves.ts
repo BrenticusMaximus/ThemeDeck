@@ -17,6 +17,7 @@ type BaseShelfApi = {
   getShelves(): readonly Shelf[];
   getSmartShelves(): readonly Shelf[];
   refreshShelf(id: string): void;
+  registerTranslations?(locale: string, dict: Record<string, string>): unknown;
 };
 type ShelfApiV4 = BaseShelfApi & {
   registerFilterType(d: {
@@ -118,6 +119,19 @@ const PROVIDER_FIELDS = [
   APP_ID_FIELD,
 ] as const;
 
+// Deck Shelves looks a name up by `integration_<id>`. The recent-music source and
+// sort share an id. Provider fields already get the "ThemeDeck:" prefix from the host.
+const PT_BR = {
+  'integration_themedeck.with-music': 'ThemeDeck: Jogos com música',
+  'integration_themedeck.without-music': 'ThemeDeck: Jogos sem música',
+  'integration_themedeck.recent-music': 'ThemeDeck: Músicas atribuídas recentemente',
+  'integration_themedeck.has-music': 'ThemeDeck: Tem música atribuída',
+  'integration_themedeck.no-music': 'ThemeDeck: Não tem música atribuída',
+  [`integration_${MUSIC_ASSIGNED_FIELD}`]: 'Tem música atribuída',
+  [`integration_${ASSIGNED_AT_FIELD}`]: 'Data de atribuição da música',
+  [`integration_${APP_ID_FIELD}`]: 'ID do app',
+};
+
 let assignments = new Map<number, number>();
 let activeApi: BaseShelfApi | undefined;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -197,6 +211,7 @@ export const startDeckShelvesIntegration = (
         if (!disposed && generation === current) updateShelfAssignments(tracks);
       };
       const add = (off: Off) => registrations.push(off);
+      api.registerTranslations?.('pt-BR', PT_BR);
       for (const [mode, label] of [
         ['with-music', 'ThemeDeck: Games with music'],
         ['without-music', 'ThemeDeck: Games without music'],
@@ -209,14 +224,20 @@ export const startDeckShelvesIntegration = (
             if (disposed || generation !== current) return [];
             let ids: number[];
             if (mode === 'without-music') {
-              const library = await fetchLibrary();
-              if (disposed || generation !== current) return [];
-              const libraryIds = new Set((library.games ?? []).map(g => g.appid));
-              // Include unplayed games and non-Steam shortcuts in Steam's live library.
-              const store = (window as unknown as { appStore?: { m_mapAppOverview?: Map<number, { appid?: number; app_type?: number }> } }).appStore;
-              store?.m_mapAppOverview?.forEach((app, id) => {
-                if (app.app_type === 1 || app.app_type === 1073741824) libraryIds.add(app.appid ?? id);
-              });
+              // Steam's live library includes unplayed games and non-Steam shortcuts.
+              // Current clients expose allApps; older ones only m_mapAppOverview.
+              type App = { appid: number; app_type?: number };
+              const store = (window as unknown as { appStore?: { allApps?: App[]; m_mapAppOverview?: Map<number, App> } }).appStore;
+              const libraryIds = new Set<number>();
+              for (const app of store?.allApps ?? store?.m_mapAppOverview?.values() ?? []) {
+                if (app.app_type === 1 || app.app_type === 1073741824) libraryIds.add(app.appid);
+              }
+              // The backend scan also lists tools, so it only fills in for a missing allApps.
+              if (!store?.allApps?.length) {
+                const library = await fetchLibrary();
+                if (disposed || generation !== current) return [];
+                library.games?.forEach(g => libraryIds.add(g.appid));
+              }
               ids = [...libraryIds].filter(id => Number.isSafeInteger(id) && id > 0 && !assignments.has(id));
             } else ids = [...assignments.keys()];
             ids = mode === 'recent-music' ? sortRecentlyAssigned(ids) : ids.sort((a, b) => a - b);
@@ -237,15 +258,16 @@ export const startDeckShelvesIntegration = (
                 id: MUSIC_ASSIGNED_FIELD,
                 scope: 'game',
                 type: 'boolean',
-                displayName: 'ThemeDeck: Has music assigned',
-                uses: ['filter', 'sort'],
+                displayName: 'Has music assigned',
+                // The has-music and no-music aliases already offer this as a filter.
+                uses: ['sort'],
                 dependsOnAccount: false,
               },
               {
                 id: ASSIGNED_AT_FIELD,
                 scope: 'game',
                 type: 'datetime',
-                displayName: 'ThemeDeck: Music assigned date',
+                displayName: 'Music assigned date',
                 uses: ['filter', 'sort'],
                 dependsOnAccount: false,
               },
@@ -253,7 +275,7 @@ export const startDeckShelvesIntegration = (
                 id: APP_ID_FIELD,
                 scope: 'game',
                 type: 'number',
-                displayName: 'ThemeDeck: App ID',
+                displayName: 'App ID',
                 uses: ['sort'],
                 dependsOnAccount: false,
               },
@@ -297,6 +319,8 @@ export const startDeckShelvesIntegration = (
               try {
                 await sync();
               } catch (error) {
+                // With no data yet, let Deck Shelves record the failure and retry.
+                if (!loaded) throw error;
                 console.warn('[ThemeDeck] Could not refresh Deck Shelves data', error);
               }
               if (disposed || generation !== current || signal?.aborted || query.scope !== 'game') {
