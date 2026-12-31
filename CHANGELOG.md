@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 4.5.0 - 2026-12-31
 - Splits backup controls into their own **Backup & restore** settings category directly below **Music & library** (renamed from **Music & storage**); song-storage cleanup stays in Music & library.
 - Adds automatic restore from ThemeDeck backup ZIPs, including validation, audio extraction into managed storage, playlist/settings restoration, missing-audio warnings, and rollback on failure.
 - Checks GitHub for new stable ThemeDeck releases and shows an update alert with a one-click update button at the top of both quick and full settings; updates download with checksum verification, back up the installed plugin, validate files, and restart Decky Loader.
+- Adds current Steam Deck screenshots for the compact hover Now Playing strip, game-page Now Playing card, and reorganized settings page.
 
 ## 4.4.0 - 2026-12-31
 - Adds a compact quick-access panel: master volume first, playback switches, ambient/Store shortcuts, and Open Settings.

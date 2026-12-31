@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **Settings highlight:** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. Single-choice settings use native Steam dropdowns, and existing assignments and preferences are preserved. **Backup & restore** can now restore ThemeDeck backup ZIPs automatically, and ThemeDeck checks for new releases and offers a one-click update in both quick and full settings.
+> **v4.5.0 highlight: automatic restore and one-click updates!** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. **Backup & restore** now restores ThemeDeck backup ZIPs automatically, and ThemeDeck checks for new releases and offers a one-click update in both quick and full settings. [See the v4.5.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.0).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
@@ -9,7 +9,7 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 
 <p align='center'><img src='assets/themedeck-hover-now-playing.png' alt='ThemeDeck on Steam Deck showing a compact Now Playing strip on the selected game tile' /></p>
 
-[Install](#install-on-steam-deck) · [Assign music](#assign-music-to-a-game) · [Playback settings](#choose-when-music-plays) · [Manage your library](#assign-music-across-your-library) · [Backups](#back-up-your-songs) · [Help](#troubleshooting-and-support)
+[Install](#install-on-steam-deck) · [Assign music](#assign-music-to-a-game) · [Playback settings](#choose-when-music-plays) · [Manage your library](#assign-music-across-your-library) · [Backups](#back-up-and-restore-your-songs) · [Help](#troubleshooting-and-support)
 
 ## Install on Steam Deck
 
@@ -23,6 +23,8 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 The opening Decky panel now contains **Master volume**, **Game-page autoplay**, **Hover music**, ambient/Store enable switches and music shortcuts, and **Open Settings…**.
 
 **Open Settings…** opens a full-page, controller-friendly screen:
+
+<p align='center'><img src='assets/themedeck-settings.png' alt='Expanded ThemeDeck settings page on Steam Deck with Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about categories' /></p>
 
 | Category | Controls |
 | --- | --- |
@@ -93,6 +95,8 @@ If YouTube asks for sign-in or verification, sign in to YouTube in Firefox on th
 | **Desktop Mode or sleep** | ThemeDeck stays silent in Desktop Mode and releases its audio resources during sleep so playback can resume after wake. |
 
 ### Now Playing card and visualizer
+
+<p align='center'><img src='assets/themedeck-game-page-now-playing.png' alt='ThemeDeck Now Playing card on the Balatro game page in Steam Big Picture Mode' /></p>
 
 The card shows the current song, its playlist position, remaining time, and a visualizer that reacts to the playing audio. Use **Previous**, **Play/Pause**, or **Next** with the controller; the music-settings icon opens the chooser for the playlist you’re hearing.
 

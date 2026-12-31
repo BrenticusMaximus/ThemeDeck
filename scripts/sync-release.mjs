@@ -88,3 +88,8 @@ if (fs.existsSync(pyModulesTargetDir)) {
   removeRecursive(pyModulesTargetDir);
   log(`Removed ${pyModulesTargetDir}`);
 }
+const assetsSource = path.resolve(root, "assets");
+const assetsTarget = path.resolve(root, "release", "ThemeDeck", "assets");
+if (fs.existsSync(assetsSource)) {
+  syncDirectory(assetsSource, assetsTarget, { required: false, cleanTarget: true });
+}
