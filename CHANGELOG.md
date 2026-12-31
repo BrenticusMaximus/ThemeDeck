@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.5.3 - 2026-12-31
 - Adopts Deck Shelves feedback from santojon: "Games without music" reads Steam's `appStore.allApps` when available (with older `m_mapAppOverview`/backend fallback), reports a failed first assignment read so Deck Shelves retries, removes duplicated `ThemeDeck:` field prefixes and duplicate filter entry, and adds Brazilian Portuguese names via `registerTranslations`. Source/filter/sort/field IDs and optional Deck Shelves integration are unchanged.
 
 ## 4.5.2 - 2026-12-31
