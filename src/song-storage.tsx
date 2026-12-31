@@ -7,7 +7,27 @@ type FileEntry = { id: string; name: string; path: string; category: string; byt
 type Storage = { files: FileEntry[]; total_bytes: number; download_bytes: number; preview_bytes: number; unused_bytes: number; missing_assignments: string[]; busy: boolean };
 type Result = { storage: Storage; freed_bytes: number; errors?: string[] };
 type Backup = { path: string; bytes: number; file_count: number; assignment_count: number; missing_files: { assignment: string; path: string }[] };
+type BackupSummary = {
+  filename: string;
+  bytes: number;
+  modified_at: number;
+  created_at: string;
+  file_count: number;
+  assignment_count: number;
+  missing_count: number;
+};
+type RestoreResult = {
+  tracks: Record<string, unknown>;
+  backup: string;
+  restored_files: number;
+  restored_assignments: number;
+  restored_songs: number;
+  skipped_songs: number;
+  warnings: string[];
+};
 const backupSongs = callable<[], Backup>("backup_songs");
+const listSongBackups = callable<[], { directory: string; backups: BackupSummary[] }>("list_song_backups");
+const restoreSongBackup = callable<[filename: string], RestoreResult>("restore_song_backup");
 const load = callable<[], Storage>("get_song_storage");
 const remove = callable<[id: string, removeAssignments: boolean, expectedAssignments: string[]], Result>("delete_song_storage");
 const cleanup = callable<[category: string], Result>("clean_song_storage");
@@ -115,36 +135,99 @@ export const SongStorage = ({ Button, onChanged, embedded = false, onClose }: { 
   </div></Container>;
 };
 
-export const SongBackup = ({ Button, onBusyChange }: {
+export const SongBackup = ({ Button, onChanged }: {
   Button: ComponentType<any>;
-  onBusyChange?: (busy: boolean) => void;
+  onChanged?: () => void;
 }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [backups, setBackups] = useState<BackupSummary[]>([]);
+  const [backupDirectory, setBackupDirectory] = useState("~/Music/ThemeDeck-backups");
+  const [backupsLoading, setBackupsLoading] = useState(true);
+  const [backupsError, setBackupsError] = useState("");
+  const [restorePending, setRestorePending] = useState<BackupSummary | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreNotice, setRestoreNotice] = useState("");
   const inFlight = useRef(false);
+  const restoreInFlight = useRef(false);
   const back = () => Navigation.NavigateBack();
+  const refreshBackups = async () => {
+    setBackupsLoading(true); setBackupsError("");
+    try {
+      const result = await listSongBackups();
+      setBackups(Array.isArray(result?.backups) ? result.backups : []);
+      if (result?.directory) setBackupDirectory(result.directory);
+    } catch (error) { setBackupsError(getErrorMessage(error, "Unable to read song backups")); }
+    finally { setBackupsLoading(false); }
+  };
+  useEffect(() => { void refreshBackups(); }, []);
   const backup = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true); setError(""); setNotice("");
-    onBusyChange?.(true);
     try {
       const result = await backupSongs();
       setNotice(`Backup saved: ${result.path}\n${result.file_count} audio files across ${result.assignment_count} assignments (${storageSize(result.bytes)}).${result.missing_files.length ? `\nWARNING: ${result.missing_files.length} missing files could not be included:\n${result.missing_files.map((file) => `${assignmentLabel(file.assignment)}: ${file.path}`).join("\n")}` : ""}`);
+      await refreshBackups();
     } catch (error) { setError(getErrorMessage(error, "Unable to back up songs")); }
-    finally { setBusy(false); inFlight.current = false; onBusyChange?.(false); }
+    finally { setBusy(false); inFlight.current = false; }
   };
-  return <PanelSection title="Backup & restore">
-    <PanelSectionRow><div>
-      <p>Back up all assigned songs — including local music, playlists, and global/Store music — to a ZIP in <strong>~/Music/ThemeDeck-backups</strong>.</p>
-      <p>Includes a readable game/song list and assignment settings. Unassigned files, previews, frontend preferences, and downloader credentials are excluded. Missing audio files are reported and listed in the backup.</p>
-      <p><strong>Restore is manual:</strong> extract the backup ZIP, then reassign its audio files in ThemeDeck. Original absolute paths in tracks.json do not automatically point to extracted audio.</p>
-      {error && <p role="alert" style={{ color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{error}</p>}
-      {notice && <p role="status" style={{ whiteSpace: "pre-wrap" }}>{notice}</p>}
-    </div></PanelSectionRow>
-    <PanelSectionRow><Button disabled={busy} onClick={backup} onCancel={back}>{busy ? "Backing up songs…" : "Back up all assigned songs"}</Button></PanelSectionRow>
-  </PanelSection>;
+  const restore = async () => {
+    if (!restorePending || restoreInFlight.current) return;
+    restoreInFlight.current = true;
+    setRestoring(true); setRestoreError(""); setRestoreNotice("");
+    try {
+      const result = await restoreSongBackup(restorePending.filename);
+      setRestoreNotice(
+        `Restored ${result.restored_assignments} playlists and ${result.restored_songs} songs from ${restorePending.filename}.` +
+        (result.skipped_songs ? `\n${result.skipped_songs} unavailable songs were skipped.` : "") +
+        (result.warnings?.length ? `\n${result.warnings.join("\n")}` : "")
+      );
+      setRestorePending(null);
+      onChanged?.();
+      await refreshBackups();
+    } catch (error) { setRestoreError(getErrorMessage(error, "Unable to restore backup")); }
+    finally { setRestoring(false); restoreInFlight.current = false; }
+  };
+  const locked = busy || restoring;
+  return <>
+    <PanelSection title="Back up songs">
+      <PanelSectionRow><div>
+        <p>Back up all assigned songs — including local music, playlists, and global/Store music — to a ZIP in <strong>~/Music/ThemeDeck-backups</strong>.</p>
+        <p>Includes a readable game/song list and assignment settings. Unassigned files, previews, frontend preferences, and downloader credentials are excluded. Missing audio files are reported and listed in the backup.</p>
+        {error && <p role="alert" style={{ color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{error}</p>}
+        {notice && <p role="status" style={{ whiteSpace: "pre-wrap" }}>{notice}</p>}
+      </div></PanelSectionRow>
+      <PanelSectionRow><Button disabled={locked} onClick={backup} onCancel={back}>{busy ? "Backing up songs…" : "Back up all assigned songs"}</Button></PanelSectionRow>
+    </PanelSection>
+    <PanelSection title="Restore from backup">
+      <PanelSectionRow><div>
+        <p>Choose a backup below to automatically restore its playlists, playback settings, and audio files. Audio is copied into ThemeDeck&apos;s managed storage and existing assignments are replaced with the backup; existing files are not deleted.</p>
+        {backupsError && <p role="alert" style={{ color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{backupsError}</p>}
+        {restoreNotice && <p role="status" style={{ whiteSpace: "pre-wrap" }}>{restoreNotice}</p>}
+        {restoreError && <p role="alert" style={{ color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{restoreError}</p>}
+        {backupsLoading && <p><Spinner /></p>}
+        {!backupsLoading && !backupsError && backups.length === 0 && <p>No ThemeDeck backup ZIPs found in {backupDirectory}.</p>}
+        {backups.map((backupEntry) => <div key={backupEntry.filename} data-themedeck-backup={backupEntry.filename} style={{ width: "100%", borderBottom: "1px solid #ffffff22", padding: "10px 0" }}>
+          <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{backupEntry.filename}</div>
+          <div style={{ fontSize: 12, opacity: 0.82, margin: "2px 0 6px" }}>
+            {backupEntry.created_at ? `${backupEntry.created_at} · ` : ""}{backupEntry.file_count} audio files · {backupEntry.assignment_count} playlists · {storageSize(backupEntry.bytes)}
+            {backupEntry.missing_count ? ` · ${backupEntry.missing_count} missing at backup time` : ""}
+          </div>
+          <Button disabled={locked || !!restorePending} onClick={() => { setRestorePending(backupEntry); setRestoreError(""); setRestoreNotice(""); }} onCancel={back}>Restore this backup</Button>
+        </div>)}
+        {restorePending && <div role="alert" style={{ width: "100%", marginTop: 10, padding: 10, borderRadius: 6, background: "rgba(255,255,255,.05)" }}>
+          <p>Replace current ThemeDeck assignments and playlist settings with “{restorePending.filename}”? Existing audio files are not deleted, and a safety copy of the current assignments is saved.</p>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <Button disabled={restoring} onClick={() => setRestorePending(null)} onCancel={() => setRestorePending(null)}>Cancel</Button>
+            <Button disabled={restoring} onClick={restore} onCancel={() => setRestorePending(null)}>{restoring ? "Restoring backup…" : "Confirm restore"}</Button>
+          </div>
+        </div>}
+      </div></PanelSectionRow>
+    </PanelSection>
+  </>;
 };
 
 // Keep ordinary unassign non-destructive, but offer real deletion beside it

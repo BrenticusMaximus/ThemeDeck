@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import hashlib
 import html as html_lib
 import ipaddress
@@ -13,6 +14,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import ssl
 import sys
 import subprocess
@@ -58,6 +60,15 @@ NAVIDROME_HTTP_WARNING = (
     "Security warning: this server uses unencrypted HTTP. Credentials and music "
     "are sent without TLS protection. Use HTTPS when possible."
 )
+THEMEDECK_REPO = "BrenticusMaximus/ThemeDeck"
+THEMEDECK_LATEST_RELEASE_URL = (
+    f"https://api.github.com/repos/{THEMEDECK_REPO}/releases/latest"
+)
+THEMEDECK_MAX_RELEASE_RESPONSE = 2 * 1024 * 1024
+THEMEDECK_MAX_UPDATE_ARCHIVE_BYTES = 64 * 1024 * 1024
+THEMEDECK_MAX_UPDATE_MEMBERS = 100
+THEMEDECK_MAX_RESTORE_MEMBERS = 10000
+THEMEDECK_MAX_RESTORE_UNCOMPRESSED = 8 * 1024 * 1024 * 1024
 NAVIDROME_AUDIO_CONTENT_TYPES = {
     "audio/mpeg": "mp3",
     "audio/mp3": "mp3",
@@ -385,6 +396,31 @@ def is_launcher_shortcut_name(name: str) -> bool:
     return bool(NON_STEAM_LAUNCHER_PATTERN.search(normalized))
 
 
+def parse_plugin_version(value: Any) -> tuple[int, int, int, str | None]:
+    raw = str(value or "").strip()
+    if raw[:1].lower() == "v":
+        raw = raw[1:]
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?", raw)
+    if not match:
+        raise ValueError(f"Unsupported version format: {value}")
+    return (
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+        match.group(4),
+    )
+
+
+def plugin_version_key(value: Any) -> tuple[tuple[int, int, int], int, tuple[Any, ...]]:
+    major, minor, patch, prerelease = parse_plugin_version(value)
+    if prerelease is None:
+        return ((major, minor, patch), 1, ())
+    tokens: list[tuple[int, Any]] = []
+    for part in prerelease.split("."):
+        tokens.append((0, int(part)) if part.isdigit() else (1, part))
+    return ((major, minor, patch), 0, tuple(tokens))
+
+
 def clamp(value: float, minimum: float = 0.0, maximum: float = 1.0) -> float:
     return max(minimum, min(maximum, value))
 
@@ -439,6 +475,7 @@ def normalize_loop_points(
 class Plugin:
     def __init__(self) -> None:
         self._storage_lock = asyncio.Lock()
+        self._plugin_update_lock = asyncio.Lock()
         self._yt_dlp_repair_lock = asyncio.Lock()
         self._tracks: dict[str, dict[str, Any]] = {}
         self._global_track_key = "__global__"
@@ -514,8 +551,11 @@ class Plugin:
                 finally:
                     raise
 
+    def _song_backup_directory(self) -> Path:
+        return Path.home() / "Music" / "ThemeDeck-backups"
+
     def _write_song_backup(self, tracks: dict[str, dict[str, Any]]) -> dict[str, Any]:
-        destination = Path.home() / "Music" / "ThemeDeck-backups"
+        destination = self._song_backup_directory()
         destination.mkdir(parents=True, exist_ok=True)
         try:
             games, _ = self._read_steam_library_games()
@@ -580,6 +620,546 @@ class Plugin:
             raise
         return {"path": str(final), "bytes": final.stat().st_size,
                 "file_count": len(files), "assignment_count": len(tracks), "missing_files": missing}
+
+    def _read_song_backup_manifest(self, path: Path) -> dict[str, Any]:
+        with zipfile.ZipFile(path) as archive:
+            try:
+                info = archive.getinfo("manifest.json")
+            except KeyError as error:
+                raise ValueError("Backup is missing manifest.json") from error
+            if info.file_size > 4 * 1024 * 1024:
+                raise ValueError("Backup manifest is too large")
+            try:
+                manifest = json.loads(archive.read(info).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise ValueError("Backup manifest is not valid JSON") from error
+        if not isinstance(manifest, dict) or manifest.get("format") != "themedeck-song-backup":
+            raise ValueError("Not a ThemeDeck song backup")
+        if manifest.get("version") != 1:
+            raise ValueError("Unsupported ThemeDeck backup version")
+        if not isinstance(manifest.get("assignments"), dict):
+            raise ValueError("Backup manifest has invalid assignments")
+        return manifest
+
+    async def list_song_backups(self) -> dict[str, Any]:
+        def scan() -> dict[str, Any]:
+            directory = self._song_backup_directory()
+            backups: list[dict[str, Any]] = []
+            if directory.is_dir():
+                for path in directory.glob("*.zip"):
+                    try:
+                        if path.is_symlink() or not path.is_file():
+                            continue
+                        manifest = self._read_song_backup_manifest(path)
+                        assignments = manifest["assignments"]
+                        archive_paths = {
+                            song.get("archive_path")
+                            for item in assignments.values()
+                            if isinstance(item, dict)
+                            for song in item.get("songs", [])
+                            if isinstance(song, dict) and isinstance(song.get("archive_path"), str)
+                        }
+                        stat_result = path.stat()
+                        backups.append({
+                            "filename": path.name,
+                            "bytes": stat_result.st_size,
+                            "modified_at": stat_result.st_mtime,
+                            "created_at": str(manifest.get("created_at") or ""),
+                            "file_count": len(archive_paths),
+                            "assignment_count": len(assignments),
+                            "missing_count": len(manifest.get("missing_files") or []),
+                        })
+                    except (OSError, zipfile.BadZipFile, ValueError):
+                        continue
+            backups.sort(key=lambda item: (-float(item["modified_at"]), item["filename"]))
+            return {"directory": str(directory), "backups": backups}
+        return await asyncio.to_thread(scan)
+
+    def _restore_song_backup_file(
+        self, backup_path: Path
+    ) -> tuple[dict[str, dict[str, Any]], Path | None, dict[str, Any]]:
+        directory = self._song_backup_directory().resolve()
+        if backup_path.is_symlink() or not backup_path.is_file():
+            raise FileNotFoundError("Backup file not found")
+        resolved = backup_path.resolve()
+        if not resolved.is_relative_to(directory):
+            raise ValueError("Backup must be inside ThemeDeck's backup folder")
+        with zipfile.ZipFile(resolved) as archive:
+            infos = archive.infolist()
+            if len(infos) > THEMEDECK_MAX_RESTORE_MEMBERS:
+                raise ValueError("Backup contains too many files")
+            members: dict[str, zipfile.ZipInfo] = {}
+            total_bytes = 0
+            for info in infos:
+                name = info.filename
+                if (
+                    not name
+                    or "\\" in name
+                    or name.startswith("/")
+                    or any(part in {"", ".", ".."} for part in name.split("/"))
+                ):
+                    raise ValueError("Backup contains an unsafe archive path")
+                if info.flag_bits & 0x1:
+                    raise ValueError("Encrypted backups are not supported")
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if mode and stat.S_ISLNK(mode):
+                    raise ValueError("Backup contains a symbolic link")
+                if info.is_dir():
+                    continue
+                total_bytes += info.file_size
+                if total_bytes > THEMEDECK_MAX_RESTORE_UNCOMPRESSED:
+                    raise ValueError("Backup is too large to restore safely")
+                members[name] = info
+            if "manifest.json" not in members or "tracks.json" not in members:
+                raise ValueError("Backup is missing required metadata")
+            try:
+                tracks_json = json.loads(archive.read(members["tracks.json"]).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise ValueError("Backup tracks.json is invalid") from error
+            if not isinstance(tracks_json, dict):
+                raise ValueError("Backup tracks.json must contain an object")
+            manifest = self._read_song_backup_manifest(resolved)
+            assignments = manifest["assignments"]
+            restore_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
+            restore_root = self._downloads_dir / "restored" / restore_id
+            extracted: dict[str, Path] = {}
+            warnings: list[str] = []
+            skipped = 0
+            new_tracks: dict[str, dict[str, Any]] = {}
+            try:
+                for key, item in assignments.items():
+                    if key not in {self._global_track_key, self._store_track_key} and not (
+                        isinstance(key, str) and key.isdigit()
+                    ):
+                        raise ValueError("Backup contains an invalid assignment key")
+                    if not isinstance(item, dict) or not isinstance(item.get("songs"), list):
+                        raise ValueError("Backup contains an invalid assignment")
+                    restored_entries: list[dict[str, Any]] = []
+                    for song in item["songs"]:
+                        if not isinstance(song, dict) or not isinstance(song.get("track"), dict):
+                            raise ValueError("Backup contains an invalid song entry")
+                        original = song["track"]
+                        original_path = original.get("path")
+                        archive_path = song.get("archive_path")
+                        restored_path: str | None = None
+                        if isinstance(archive_path, str) and archive_path:
+                            if (
+                                "\\" in archive_path
+                                or archive_path.startswith("/")
+                                or any(part in {"", ".", ".."} for part in archive_path.split("/"))
+                                or not archive_path.startswith("audio/")
+                            ):
+                                raise ValueError("Backup contains an unsafe audio path")
+                            info = members.get(archive_path)
+                            if info is None:
+                                raise ValueError(f"Backup audio file is missing: {archive_path}")
+                            extension = Path(archive_path).suffix.lower().lstrip(".")
+                            if extension not in SUPPORTED_AUDIO_EXTENSIONS:
+                                raise ValueError(f"Unsupported audio type in backup: {extension}")
+                            if archive_path not in extracted:
+                                destination = restore_root / archive_path
+                                destination.parent.mkdir(parents=True, exist_ok=True)
+                                with archive.open(info) as source, destination.open("wb") as target:
+                                    shutil.copyfileobj(source, target)
+                                destination.chmod(0o644)
+                                extracted[archive_path] = destination
+                            restored_path = str(extracted[archive_path])
+                        elif isinstance(original_path, str) and original_path:
+                            original_file = Path(original_path).expanduser()
+                            if (
+                                original_file.is_file()
+                                and original_file.suffix.lower().lstrip(".")
+                                in SUPPORTED_AUDIO_EXTENSIONS
+                            ):
+                                restored_path = str(original_file.resolve())
+                            else:
+                                skipped += 1
+                                warnings.append(
+                                    f"Skipped unavailable song for {key}: {original_path}"
+                                )
+                                continue
+                        else:
+                            skipped += 1
+                            warnings.append(f"Skipped unavailable song for {key}")
+                            continue
+                        restored = dict(original)
+                        restored["path"] = restored_path
+                        if not restored.get("filename"):
+                            restored["filename"] = Path(
+                                archive_path or original_path or restored_path
+                            ).name
+                        restored_entries.append(restored)
+                    if restored_entries:
+                        root = dict(restored_entries[0])
+                        root.pop("additional_tracks", None)
+                        if len(restored_entries) > 1:
+                            root["additional_tracks"] = restored_entries[1:]
+                        new_tracks[key] = root
+            except Exception:
+                if restore_root.exists():
+                    shutil.rmtree(restore_root, ignore_errors=True)
+                raise
+            stats = {
+                "restored_files": len(extracted),
+                "restored_assignments": len(new_tracks),
+                "restored_songs": sum(
+                    len(self._playlist_entries(track)) for track in new_tracks.values()
+                ),
+                "skipped_songs": skipped,
+                "warnings": warnings[:20],
+            }
+            return new_tracks, restore_root if restore_root.exists() else None, stats
+
+    async def restore_song_backup(self, filename: str) -> dict[str, Any]:
+        filename = str(filename or "")
+        if (
+            not filename
+            or Path(filename).name != filename
+            or not filename.lower().endswith(".zip")
+        ):
+            raise ValueError("Choose a ThemeDeck backup ZIP by filename")
+        if self._storage_lock.locked():
+            raise RuntimeError(
+                "A preview, download, or backup is in progress. Wait for it to finish before restoring."
+            )
+        async with self._storage_lock:
+            backup_path = self._song_backup_directory() / filename
+            previous = copy.deepcopy(self._tracks)
+            new_tracks, restore_root, stats = await asyncio.to_thread(
+                self._restore_song_backup_file, backup_path
+            )
+            try:
+                (self._settings_dir / "tracks-before-restore.json").write_text(
+                    json.dumps(previous, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            except OSError:
+                pass
+            try:
+                self._tracks = new_tracks
+                self._save_tracks()
+            except Exception:
+                self._tracks = previous
+                if restore_root is not None and restore_root.exists():
+                    shutil.rmtree(restore_root, ignore_errors=True)
+                raise
+            self._log_info(
+                f"Restored song backup {filename}: "
+                f"{stats['restored_assignments']} playlists, {stats['restored_songs']} songs"
+            )
+            return {"tracks": self._tracks, "backup": filename, **stats}
+
+    def _plugin_directory(self) -> Path:
+        configured = getattr(decky, "DECKY_PLUGIN_DIR", "")
+        if configured:
+            return Path(configured)
+        return Path(__file__).resolve().parent
+
+    def _current_plugin_version(self) -> str:
+        try:
+            package = json.loads(
+                (self._plugin_directory() / "package.json").read_text(encoding="utf-8")
+            )
+            version = str(package.get("version") or "").strip()
+            if version:
+                parse_plugin_version(version)
+                return version
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+        fallback = str(getattr(decky, "DECKY_PLUGIN_VERSION", "") or "").strip()
+        return fallback or "0.0.0"
+
+    def _get_latest_plugin_release(self) -> dict[str, Any]:
+        current = self._current_plugin_version()
+        request = urllib.request.Request(
+            THEMEDECK_LATEST_RELEASE_URL,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"ThemeDeck/{current}",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read(THEMEDECK_MAX_RELEASE_RESPONSE + 1)
+        if len(raw) > THEMEDECK_MAX_RELEASE_RESPONSE:
+            raise RuntimeError("GitHub release response is too large")
+        release = json.loads(raw.decode("utf-8"))
+        if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+            raise RuntimeError("Latest ThemeDeck release is not a stable release")
+        tag = str(release.get("tag_name") or "").strip()
+        latest = tag[1:] if tag[:1].lower() == "v" else tag
+        parse_plugin_version(latest)
+        asset_name = f"ThemeDeck-v{latest}.zip"
+        asset = next(
+            (
+                item
+                for item in release.get("assets", [])
+                if isinstance(item, dict) and item.get("name") == asset_name
+            ),
+            None,
+        )
+        if asset is None:
+            raise RuntimeError(f"Release asset {asset_name} was not found")
+        download_url = str(asset.get("browser_download_url") or "")
+        parsed = urllib.parse.urlsplit(download_url)
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() != "github.com":
+            raise RuntimeError("Release download URL is invalid")
+        digest = str(asset.get("digest") or "").strip().lower()
+        if digest and not digest.startswith("sha256:"):
+            digest = ""
+        body = str(release.get("body") or "")
+        return {
+            "tag_name": tag,
+            "latest_version": latest,
+            "release_name": str(release.get("name") or ""),
+            "release_url": str(release.get("html_url") or ""),
+            "published_at": str(release.get("published_at") or ""),
+            "notes": self._trim_message(body, 4000),
+            "asset_name": asset_name,
+            "asset_url": download_url,
+            "asset_digest": digest,
+        }
+
+    async def check_plugin_update(self) -> dict[str, Any]:
+        current = self._current_plugin_version()
+        try:
+            release = await asyncio.to_thread(self._get_latest_plugin_release)
+            latest = str(release["latest_version"])
+            update_available = plugin_version_key(latest) > plugin_version_key(current)
+            return {
+                "current_version": current,
+                "latest_version": latest,
+                "update_available": update_available,
+                "release_name": release.get("release_name") or f"ThemeDeck v{latest}",
+                "release_url": release.get("release_url") or "",
+                "published_at": release.get("published_at") or "",
+                "notes": release.get("notes") or "",
+                "asset_name": release.get("asset_name") or "",
+                "asset_url": release.get("asset_url") or "",
+                "asset_digest": release.get("asset_digest") or "",
+                "error": "",
+            }
+        except Exception as error:
+            self._log_warning(f"Update check failed: {error}")
+            return {
+                "current_version": current,
+                "latest_version": "",
+                "update_available": False,
+                "release_name": "",
+                "release_url": "",
+                "published_at": "",
+                "notes": "",
+                "asset_name": "",
+                "asset_url": "",
+                "asset_digest": "",
+                "error": self._trim_message(str(error), 240),
+            }
+
+    def _extract_plugin_update(
+        self, archive_path: Path, staging_dir: Path, expected_version: str
+    ) -> list[str]:
+        members: dict[str, zipfile.ZipInfo] = {}
+        total_bytes = 0
+        with zipfile.ZipFile(archive_path) as archive:
+            infos = archive.infolist()
+            if len(infos) > THEMEDECK_MAX_UPDATE_MEMBERS:
+                raise ValueError("Update archive contains too many files")
+            for info in infos:
+                name = info.filename
+                if "\\" in name or name.startswith("/"):
+                    raise ValueError("Update archive contains an unsafe path")
+                if name.startswith("ThemeDeck/"):
+                    relative = name[len("ThemeDeck/"):]
+                elif name == "ThemeDeck":
+                    continue
+                else:
+                    raise ValueError("Update archive has an unexpected root folder")
+                if info.is_dir():
+                    continue
+                if (
+                    not relative
+                    or any(part in {"", ".", ".."} for part in relative.split("/"))
+                    or info.flag_bits & 0x1
+                ):
+                    raise ValueError("Update archive contains an unsafe entry")
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if mode and stat.S_ISLNK(mode):
+                    raise ValueError("Update archive contains a symbolic link")
+                total_bytes += info.file_size
+                if total_bytes > THEMEDECK_MAX_UPDATE_ARCHIVE_BYTES:
+                    raise ValueError("Update archive is too large")
+                members[relative] = info
+            required = {"plugin.json", "package.json", "main.py", "dist/index.js"}
+            if not required.issubset(members):
+                raise ValueError("Update archive is missing required plugin files")
+            for relative, info in members.items():
+                destination = staging_dir / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                data = archive.read(info)
+                destination.write_bytes(data)
+                destination.chmod(0o644)
+            package = json.loads((staging_dir / "package.json").read_text(encoding="utf-8"))
+            plugin_meta = json.loads((staging_dir / "plugin.json").read_text(encoding="utf-8"))
+            if package.get("name") != "themedeck" or str(package.get("version")) != expected_version:
+                raise ValueError("Update archive version does not match the release")
+            if plugin_meta.get("name") != "ThemeDeck":
+                raise ValueError("Update archive has an unexpected plugin name")
+            try:
+                compile((staging_dir / "main.py").read_text(encoding="utf-8"), "main.py", "exec")
+            except SyntaxError as error:
+                raise ValueError(f"Update backend failed syntax validation: {error}") from error
+            if (staging_dir / "dist/index.js").stat().st_size < 100:
+                raise ValueError("Update frontend is empty or invalid")
+            return sorted(members)
+
+    def _backup_plugin_before_update(self) -> Path:
+        plugin_dir = self._plugin_directory()
+        homebrew = Path(
+            getattr(decky, "DECKY_HOME", "") or str(plugin_dir.parent.parent)
+        )
+        backup_root = homebrew / "ThemeDeck-install-backups"
+        backup_root.mkdir(parents=True, exist_ok=True)
+        try:
+            backup_root.chmod(0o700)
+        except OSError:
+            pass
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup_dir = backup_root / f"auto-update-{stamp}"
+        if backup_dir.exists():
+            backup_dir = backup_root / f"auto-update-{stamp}-{secrets.token_hex(3)}"
+        shutil.copytree(plugin_dir, backup_dir / "ThemeDeck", symlinks=True)
+        return backup_dir
+
+    def _install_staged_plugin(
+        self, staging_dir: Path, files: list[str], backup_dir: Path
+    ) -> None:
+        plugin_dir = self._plugin_directory().resolve()
+        backup_plugin = backup_dir / "ThemeDeck"
+        replaced: list[str] = []
+        try:
+            for relative in files:
+                source = staging_dir / relative
+                target = (plugin_dir / relative).resolve()
+                if not target.is_relative_to(plugin_dir):
+                    raise ValueError("Update target escaped the plugin directory")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                temporary = target.parent / f".{target.name}.update-{os.getpid()}.tmp"
+                shutil.copyfile(source, temporary)
+                temporary.chmod(0o644)
+                os.replace(temporary, target)
+                replaced.append(relative)
+        except Exception:
+            for relative in reversed(replaced):
+                target = plugin_dir / relative
+                saved = backup_plugin / relative
+                try:
+                    if saved.is_file():
+                        temporary = target.parent / f".{target.name}.rollback-{os.getpid()}.tmp"
+                        shutil.copyfile(saved, temporary)
+                        temporary.chmod(0o644)
+                        os.replace(temporary, target)
+                    else:
+                        target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+
+    def _schedule_plugin_loader_restart(self) -> None:
+        if self._is_windows:
+            return
+        systemd_run = shutil.which("systemd-run")
+        systemctl = shutil.which("systemctl") or "/bin/systemctl"
+        if systemd_run:
+            unit = f"themedeck-update-restart-{int(time.time() * 1000)}"
+            result = subprocess.run(
+                [
+                    systemd_run,
+                    "--quiet",
+                    "--collect",
+                    f"--unit={unit}",
+                    "--on-active=1s",
+                    systemctl,
+                    "restart",
+                    "plugin_loader",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+            )
+            if result.returncode == 0:
+                return
+        subprocess.Popen(
+            ["/bin/sh", "-c", f"sleep 1; {systemctl} restart plugin_loader"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+    async def update_plugin(self) -> dict[str, Any]:
+        if self._plugin_update_lock.locked():
+            raise RuntimeError("A ThemeDeck update is already in progress.")
+        async with self._plugin_update_lock:
+            status = await self.check_plugin_update()
+            if status.get("error"):
+                raise RuntimeError(f"Could not check for updates: {status['error']}")
+            if not status.get("update_available"):
+                return {**status, "updated": False, "message": "ThemeDeck is already up to date."}
+            latest = str(status["latest_version"])
+            updates_dir = self._settings_dir / "updates"
+            updates_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                updates_dir.chmod(0o700)
+            except OSError:
+                pass
+            fd, archive_name = tempfile.mkstemp(
+                prefix="themedeck-update-", suffix=".zip", dir=str(updates_dir)
+            )
+            os.close(fd)
+            archive_path = Path(archive_name)
+            staging_dir = Path(
+                tempfile.mkdtemp(prefix="themedeck-update-staged-", dir=str(updates_dir))
+            )
+            try:
+                await self._download_file(
+                    str(status["asset_url"]), archive_path, timeout=300
+                )
+                digest = str(status.get("asset_digest") or "")
+                if digest.startswith("sha256:"):
+                    expected_digest = digest.split(":", 1)[1]
+                    actual_digest = hashlib.sha256()
+                    with archive_path.open("rb") as handle:
+                        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                            actual_digest.update(chunk)
+                    if actual_digest.hexdigest().lower() != expected_digest:
+                        raise RuntimeError("Downloaded update checksum did not match GitHub")
+                files = await asyncio.to_thread(
+                    self._extract_plugin_update, archive_path, staging_dir, latest
+                )
+                backup_dir = await asyncio.to_thread(self._backup_plugin_before_update)
+                await asyncio.to_thread(
+                    self._install_staged_plugin, staging_dir, files, backup_dir
+                )
+                restart_error = ""
+                try:
+                    await asyncio.to_thread(self._schedule_plugin_loader_restart)
+                except Exception as error:
+                    restart_error = self._trim_message(str(error), 240)
+                self._log_info(
+                    f"Updated ThemeDeck from v{status['current_version']} to v{latest}; "
+                    f"backup={backup_dir}"
+                )
+                return {
+                    **status,
+                    "updated": True,
+                    "current_version": latest,
+                    "latest_version": latest,
+                    "update_available": False,
+                    "backup_path": str(backup_dir),
+                    "restart_error": restart_error,
+                    "message": f"Updated ThemeDeck to v{latest}.",
+                }
+            finally:
+                archive_path.unlink(missing_ok=True)
+                shutil.rmtree(staging_dir, ignore_errors=True)
 
     async def play_track_backend(
         self,

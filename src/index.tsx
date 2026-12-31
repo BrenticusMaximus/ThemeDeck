@@ -72,6 +72,7 @@ import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-
 import { DownloadedMusicPicker } from "./downloaded-music-picker";
 import { NavidromeMusic } from "./navidrome";
 import { SettingsChoice, SettingsHelp, SettingsLayout, type SettingsCategory } from "./settings-layout";
+import { PluginUpdateBanner } from "./plugin-updates";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -6679,6 +6680,7 @@ const QuickSettings = () => {
     Navigation.Navigate(path);
   };
   return <ScrollPanel><div className="themedeck-quick-settings" style={{ padding: "0 8px 16px" }}>
+    <PluginUpdateBanner Button={ControllerButton} />
     <PanelSection>
       <PanelSectionRow><SliderField label="Master volume" value={masterVolume}
         min={1} max={100} step={1} valueSuffix="%" showValue onChange={setMasterVolume} /></PanelSectionRow>
@@ -7902,6 +7904,7 @@ const Content = ({ section }: { section: SettingsCategory }) => {
           word-break: break-word !important;
         }
       `}</style>
+      <PluginUpdateBanner Button={ControllerButton} />
       {section === "support" && <>
       <PanelSection title="About ThemeDeck">
         <PanelSectionRow>
@@ -8499,7 +8502,7 @@ const Content = ({ section }: { section: SettingsCategory }) => {
         </PanelSectionRow>
       </PanelSection>
       </>}
-      {section === "backup" && <SongBackup Button={ControllerButton} />}
+      {section === "backup" && <SongBackup Button={ControllerButton} onChanged={handleSongStorageChanged} />}
       {section === "volume" && <>
       <PanelSection title="ThemeDeck volume">
         <PanelSectionRow>

@@ -24,6 +24,8 @@ function harness(componentName, overrides = {}) {
     clean_song_storage: async category => {calls.push(['clean', category]); return {freed_bytes: 0, storage};},
     clear_missing_song_assignments: async () => {calls.push(['missing']); return {...storage, missing_assignments: []};},
     backup_songs: async () => {calls.push(['backup']); return {path: '/home/deck/Music/ThemeDeck-backups/test.zip', bytes: 4096, file_count: 2, assignment_count: 3, missing_files: []};},
+    list_song_backups: async () => {calls.push(['list_backups']); return {directory: '/home/deck/Music/ThemeDeck-backups', backups: []};},
+    restore_song_backup: async name => {calls.push(['restore', name]); return {tracks: {}, backup: name, restored_files: 2, restored_assignments: 3, restored_songs: 4, skipped_songs: 0, warnings: []};},
     ...overrides,
   };
   const output = {exports: {}};
@@ -99,10 +101,23 @@ assert.match(storageOnly.text(), /Manage songs downloaded by ThemeDeck/);
 assert.doesNotMatch(storageOnly.text(), /Back up all assigned songs/, 'Backup belongs in its own settings category');
 const backup = harness('SongBackup');
 await backup.settle();
-assert.match(backup.text(), /Restore is manual/);
+assert.match(backup.text(), /No ThemeDeck backup ZIPs found/);
 await backup.click('Back up all assigned songs');
-assert.equal(backup.calls.map(call => call[0]).join(','), 'backup', 'Backup must not change assignments or stop playback');
+assert.equal(backup.calls.filter(call => call[0] !== 'list_backups').map(call => call[0]).join(','), 'backup', 'Backup must not change assignments or stop playback');
 assert.match(backup.text(), /Backup saved: \/home\/deck\/Music\/ThemeDeck-backups\/test.zip/);
+const existingBackup = {filename: 'ThemeDeck-songs-test.zip', bytes: 8192, modified_at: 1, created_at: '2026-12-31T00:00:00Z', file_count: 2, assignment_count: 1, missing_count: 0};
+const restore = harness('SongBackup', {
+  list_song_backups: async () => {restore.calls.push(['list_backups']); return {directory: '/home/deck/Music/ThemeDeck-backups', backups: [existingBackup]};},
+});
+await restore.settle();
+assert.match(restore.text(), /ThemeDeck-songs-test\.zip/);
+await restore.click('Restore this backup');
+assert.match(restore.text(), /Replace current ThemeDeck assignments/);
+assert.ok(!restore.calls.some(call => call[0] === 'restore'), 'Opening confirmation must not restore');
+await restore.click('Confirm restore');
+assert.ok(restore.calls.some(call => call[0] === 'restore' && call[1] === existingBackup.filename));
+assert.ok(restore.calls.some(call => call[0] === 'changed'));
+assert.match(restore.text(), /Restored 3 playlists and 4 songs/);
 const partialBackup = harness('SongBackup', {backup_songs: async () => ({path: '/backup.zip', bytes: 40, file_count: 0, assignment_count: 1, missing_files: [{assignment: '1', path: '/lost.mp3'}]})});
 await partialBackup.settle();
 await partialBackup.click('Back up all assigned songs');
