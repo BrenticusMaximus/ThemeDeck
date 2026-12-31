@@ -1046,73 +1046,8 @@ class Plugin:
         shutil.copytree(plugin_dir, backup_dir / "ThemeDeck", symlinks=True)
         return backup_dir
 
-    def _install_staged_plugin(
-        self, staging_dir: Path, files: list[str], backup_dir: Path
-    ) -> None:
-        plugin_dir = self._plugin_directory().resolve()
-        backup_plugin = backup_dir / "ThemeDeck"
-        replaced: list[str] = []
-        try:
-            for relative in files:
-                source = staging_dir / relative
-                target = (plugin_dir / relative).resolve()
-                if not target.is_relative_to(plugin_dir):
-                    raise ValueError("Update target escaped the plugin directory")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                temporary = target.parent / f".{target.name}.update-{os.getpid()}.tmp"
-                shutil.copyfile(source, temporary)
-                temporary.chmod(0o644)
-                os.replace(temporary, target)
-                replaced.append(relative)
-        except Exception:
-            for relative in reversed(replaced):
-                target = plugin_dir / relative
-                saved = backup_plugin / relative
-                try:
-                    if saved.is_file():
-                        temporary = target.parent / f".{target.name}.rollback-{os.getpid()}.tmp"
-                        shutil.copyfile(saved, temporary)
-                        temporary.chmod(0o644)
-                        os.replace(temporary, target)
-                    else:
-                        target.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            raise
-
-    def _schedule_plugin_loader_restart(self) -> None:
-        if self._is_windows:
-            return
-        systemd_run = shutil.which("systemd-run")
-        systemctl = shutil.which("systemctl") or "/bin/systemctl"
-        if systemd_run:
-            unit = f"themedeck-update-restart-{int(time.time() * 1000)}"
-            result = subprocess.run(
-                [
-                    systemd_run,
-                    "--quiet",
-                    "--collect",
-                    f"--unit={unit}",
-                    "--on-active=1s",
-                    systemctl,
-                    "restart",
-                    "plugin_loader",
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=15,
-            )
-            if result.returncode == 0:
-                return
-        subprocess.Popen(
-            ["/bin/sh", "-c", f"sleep 1; {systemctl} restart plugin_loader"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-
-    async def update_plugin(self) -> dict[str, Any]:
+    async def prepare_plugin_update(self) -> dict[str, Any]:
+        """Download and validate a release ZIP for Decky Loader's native installer."""
         if self._plugin_update_lock.locked():
             raise RuntimeError("A ThemeDeck update is already in progress.")
         async with self._plugin_update_lock:
@@ -1120,7 +1055,12 @@ class Plugin:
             if status.get("error"):
                 raise RuntimeError(f"Could not check for updates: {status['error']}")
             if not status.get("update_available"):
-                return {**status, "updated": False, "message": "ThemeDeck is already up to date."}
+                return {
+                    **status,
+                    "prepared": False,
+                    "updated": False,
+                    "message": "ThemeDeck is already up to date.",
+                }
             latest = str(status["latest_version"])
             updates_dir = self._settings_dir / "updates"
             updates_dir.mkdir(parents=True, exist_ok=True)
@@ -1149,31 +1089,28 @@ class Plugin:
                             actual_digest.update(chunk)
                     if actual_digest.hexdigest().lower() != expected_digest:
                         raise RuntimeError("Downloaded update checksum did not match GitHub")
-                files = await asyncio.to_thread(
+                await asyncio.to_thread(
                     self._extract_plugin_update, archive_path, staging_dir, latest
                 )
                 backup_dir = await asyncio.to_thread(self._backup_plugin_before_update)
-                await asyncio.to_thread(
-                    self._install_staged_plugin, staging_dir, files, backup_dir
-                )
-                restart_error = ""
-                try:
-                    await asyncio.to_thread(self._schedule_plugin_loader_restart)
-                except Exception as error:
-                    restart_error = self._trim_message(str(error), 240)
+                final_archive = updates_dir / f"ThemeDeck-v{latest}.zip"
+                os.replace(archive_path, final_archive)
                 self._log_info(
-                    f"Updated ThemeDeck from v{status['current_version']} to v{latest}; "
-                    f"backup={backup_dir}"
+                    f"Prepared ThemeDeck update from v{status['current_version']} to v{latest}; "
+                    f"archive={final_archive}; backup={backup_dir}"
                 )
                 return {
                     **status,
-                    "updated": True,
                     "current_version": latest,
                     "latest_version": latest,
                     "update_available": False,
+                    "prepared": True,
+                    "updated": False,
+                    "artifact": f"file://{final_archive}",
+                    "zip_path": str(final_archive),
+                    "install_type": 2,
                     "backup_path": str(backup_dir),
-                    "restart_error": restart_error,
-                    "message": f"Updated ThemeDeck to v{latest}.",
+                    "message": f"Prepared ThemeDeck v{latest} for installation.",
                 }
             finally:
                 archive_path.unlink(missing_ok=True)

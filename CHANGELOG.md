@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.5.1 - 2026-12-31
+- Fixes one-click updates by preparing the verified release ZIP and handing it to Decky Loader's native installer, instead of trying to write root-owned plugin files from the unprivileged ThemeDeck backend.
+- Preserves the pre-update plugin backup and updates Decky Loader's normal plugin permissions and reload flow.
+
 ## 4.5.0 - 2026-12-31
 - Splits backup controls into their own **Backup & restore** settings category directly below **Music & library** (renamed from **Music & storage**); song-storage cleanup stays in Music & library.
 - Adds automatic restore from ThemeDeck backup ZIPs, including validation, audio extraction into managed storage, playlist/settings restoration, missing-audio warnings, and rollback on failure.

@@ -17,14 +17,71 @@ export type PluginUpdateStatus = {
   error: string;
 };
 type PluginUpdateResult = PluginUpdateStatus & {
+  prepared?: boolean;
   updated?: boolean;
   message?: string;
   backup_path?: string;
-  restart_error?: string;
+  artifact?: string;
+  install_type?: number;
 };
 
 const checkPluginUpdate = callable<[], PluginUpdateStatus>("check_plugin_update");
-const updatePlugin = callable<[], PluginUpdateResult>("update_plugin");
+const preparePluginUpdate = callable<[], PluginUpdateResult>("prepare_plugin_update");
+const INSTALL_PROMPT_EVENT = "loader/add_plugin_install_prompt";
+
+/** Hand the validated ZIP to Decky Loader, which can install root-owned plugins. */
+const installWithDeckyLoader = async (prepared: PluginUpdateResult) => {
+  const loader = (window as any).DeckyBackend;
+  if (!loader?.call || !prepared.artifact || !prepared.latest_version) {
+    throw new Error("Decky Loader's installer is unavailable.");
+  }
+  let requestId = "";
+  let resolvePrompt: (id: string) => void = () => undefined;
+  let rejectPrompt: (error: Error) => void = () => undefined;
+  const prompt = new Promise<string>((resolve, reject) => {
+    resolvePrompt = resolve;
+    rejectPrompt = reject;
+  });
+  const listener = (...args: any[]) => {
+    const id = args[2];
+    if (typeof id === "string" && id) resolvePrompt(id);
+  };
+  const listeners = loader.eventListeners;
+  const hadEvent = Boolean(listeners?.has?.(INSTALL_PROMPT_EVENT));
+  const originalListeners = listeners?.get?.(INSTALL_PROMPT_EVENT);
+  const timeout = window.setTimeout(
+    () => rejectPrompt(new Error("Decky Loader did not accept the update request.")),
+    30000
+  );
+  try {
+    if (listeners?.set) {
+      listeners.set(INSTALL_PROMPT_EVENT, new Set([listener]));
+    } else {
+      loader.addEventListener(INSTALL_PROMPT_EVENT, listener);
+    }
+    const hash = prepared.asset_digest?.startsWith("sha256:")
+      ? prepared.asset_digest.slice("sha256:".length)
+      : "";
+    await loader.call(
+      "utilities/install_plugin",
+      prepared.artifact,
+      "ThemeDeck",
+      prepared.latest_version,
+      hash,
+      prepared.install_type ?? 2
+    );
+    requestId = await prompt;
+    await loader.call("utilities/confirm_plugin_install", requestId);
+  } finally {
+    window.clearTimeout(timeout);
+    if (listeners?.set) {
+      if (hadEvent && originalListeners) listeners.set(INSTALL_PROMPT_EVENT, originalListeners);
+      else listeners.delete?.(INSTALL_PROMPT_EVENT);
+    } else {
+      loader.removeEventListener?.(INSTALL_PROMPT_EVENT, listener);
+    }
+  }
+};
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 let cachedStatus: PluginUpdateStatus | null = null;
@@ -94,25 +151,22 @@ export const PluginUpdateBanner = ({ Button }: { Button: ComponentType<any> }) =
     setError("");
     setResultMessage("");
     try {
-      const result = await updatePlugin();
-      if (result.updated) {
-        const message = result.message || `Updated ThemeDeck to v${result.latest_version}.`;
-        setResultMessage(
-          result.restart_error
-            ? `${message} Restart Decky Loader to finish: ${result.restart_error}`
-            : `${message} Restarting Decky Loader…`
-        );
-        if (cachedStatus) {
-          cachedStatus = {
-            ...cachedStatus,
-            current_version: result.latest_version,
-            latest_version: result.latest_version,
-            update_available: false,
-          };
-          notify();
-        }
-      } else {
-        setResultMessage(result.message || "ThemeDeck is already up to date.");
+      const prepared = await preparePluginUpdate();
+      if (!prepared.prepared) {
+        setResultMessage(prepared.message || "ThemeDeck is already up to date.");
+        return;
+      }
+      setResultMessage(`Installing ThemeDeck v${prepared.latest_version} with Decky Loader…`);
+      await installWithDeckyLoader(prepared);
+      setResultMessage(`ThemeDeck v${prepared.latest_version} installed. Reloading plugin…`);
+      if (cachedStatus) {
+        cachedStatus = {
+          ...cachedStatus,
+          current_version: prepared.latest_version,
+          latest_version: prepared.latest_version,
+          update_available: false,
+        };
+        notify();
       }
     } catch (updateError) {
       setError(getErrorMessage(updateError, "Unable to update ThemeDeck"));

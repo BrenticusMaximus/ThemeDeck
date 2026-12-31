@@ -88,8 +88,8 @@ async def check():
                 return False
         def fake_open(request, timeout=0, context=None):
             requested['url'] = request.full_url
-            requested['context'] = context
             requested['ua'] = request.headers.get('User-agent')
+            requested['context'] = context
             return FakeResponse(json.dumps({
                 'tag_name': 'v1.1.0', 'name': 'ThemeDeck v1.1.0', 'html_url': 'https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v1.1.0',
                 'published_at': '2026-12-31T00:00:00Z', 'body': 'Notes', 'draft': False, 'prerelease': False,
@@ -112,44 +112,43 @@ async def check():
             else:
                 raise AssertionError('Untrusted update URL was accepted')
 
-        async def download(url, target, timeout=0, data=payload):
-            Path(target).write_bytes(data)
-        restarts = []
+        async def fake_download(url, target, timeout=0):
+            Path(target).write_bytes(payload)
         with patch.object(plugin, '_get_latest_plugin_release', return_value=release()), \
-             patch.object(plugin, '_download_file', side_effect=download), \
-             patch.object(plugin, '_schedule_plugin_loader_restart', side_effect=lambda: restarts.append(True)):
-            result = await plugin.update_plugin()
-        assert result['updated'] is True and result['latest_version'] == '1.1.0'
-        assert json.loads((plugin_dir / 'package.json').read_text())['version'] == '1.1.0'
-        assert (plugin_dir / 'main.py').read_text() == 'print("new")\n'
-        assert 'new' in (plugin_dir / 'main.py').read_text()
+             patch.object(plugin, '_download_file', side_effect=fake_download):
+            result = await plugin.prepare_plugin_update()
+        assert result['prepared'] is True and result['latest_version'] == '1.1.0'
+        assert result['artifact'].startswith('file://')
+        zip_path = Path(result['zip_path'])
+        assert zip_path.is_file() and zip_path.read_bytes() == payload
+        assert result['install_type'] == 2
         backup_plugin = Path(result['backup_path']) / 'ThemeDeck'
         assert json.loads((backup_plugin / 'package.json').read_text())['version'] == '1.0.0'
         assert (backup_plugin / 'main.py').read_text() == 'print("old")\n'
-        assert restarts == [True]
+        # Preparation does not replace the live files; Decky Loader installs the staged ZIP.
+        assert (plugin_dir / 'main.py').read_text() == 'print("old")\n'
+        assert json.loads((plugin_dir / 'package.json').read_text())['version'] == '1.0.0'
         assert not list((settings_dir / 'updates').glob('themedeck-update-*'))
 
-        # No update: do not download or restart.
-        with patch.object(plugin, '_get_latest_plugin_release', return_value=release('1.1.0')):
-            no_update = await plugin.update_plugin()
-        assert no_update['updated'] is False
+        # No update: do not download.
+        with patch.object(plugin, '_get_latest_plugin_release', return_value=release('1.0.0')), \
+             patch.object(plugin, '_download_file', side_effect=AssertionError('should not download')):
+            no_update = await plugin.prepare_plugin_update()
+        assert no_update['prepared'] is False
 
-        # Checksum failure, invalid frontend, archive traversal and version mismatch leave installed files untouched.
+        # Checksum failure and unsafe/invalid archives never leave a staged/retained update.
         original_main = (plugin_dir / 'main.py').read_bytes()
         original_package = (plugin_dir / 'package.json').read_bytes()
         async def bad_download(url, target, timeout=0):
-            Path(target).write_bytes(update_zip('1.2.0'))
+            Path(target).write_bytes(payload)
         with patch.object(plugin, '_get_latest_plugin_release', return_value=release('1.2.0', 'sha256:' + '0' * 64)), \
-             patch.object(plugin, '_download_file', side_effect=bad_download), \
-             patch.object(plugin, '_schedule_plugin_loader_restart', side_effect=lambda: restarts.append(True)):
+             patch.object(plugin, '_download_file', side_effect=bad_download):
             try:
-                await plugin.update_plugin()
+                await plugin.prepare_plugin_update()
             except RuntimeError:
                 pass
             else:
                 raise AssertionError('Checksum mismatch was accepted')
-        assert (plugin_dir / 'main.py').read_bytes() == original_main
-        assert (plugin_dir / 'package.json').read_bytes() == original_package
         unsafe_payload = update_zip('1.2.0', extra={'../evil.txt': 'bad'})
         unsafe_digest = 'sha256:' + hashlib.sha256(unsafe_payload).hexdigest()
         stale_payload = update_zip('9.9.9')
@@ -160,39 +159,17 @@ async def check():
             async def write_bad(url, target, timeout=0, data=bad_payload):
                 Path(target).write_bytes(data)
             with patch.object(plugin, '_get_latest_plugin_release', return_value=release('1.2.0', bad_digest)), \
-                 patch.object(plugin, '_download_file', side_effect=write_bad), \
-                 patch.object(plugin, '_schedule_plugin_loader_restart', side_effect=lambda: restarts.append(True)):
+                 patch.object(plugin, '_download_file', side_effect=write_bad):
                 try:
-                    await plugin.update_plugin()
+                    await plugin.prepare_plugin_update()
                 except (RuntimeError, ValueError):
                     pass
                 else:
                     raise AssertionError('Invalid update archive was accepted')
         assert (plugin_dir / 'main.py').read_bytes() == original_main
         assert (plugin_dir / 'package.json').read_bytes() == original_package
-        # A mid-install replacement failure rolls back every file already replaced.
-        rollback_zip = root / 'rollback.zip'
-        rollback_zip.write_bytes(update_zip('1.3.0'))
-        staging = root / 'rollback-staging'
-        staging.mkdir()
-        rollback_files = plugin._extract_plugin_update(rollback_zip, staging, '1.3.0')
-        rollback_backup = plugin._backup_plugin_before_update()
-        real_replace = module.os.replace
-        replace_calls = {'count': 0}
-        def flaky_replace(source, target):
-            replace_calls['count'] += 1
-            if replace_calls['count'] == 2:
-                raise OSError('replace failed')
-            return real_replace(source, target)
-        with patch.object(module.os, 'replace', side_effect=flaky_replace):
-            try:
-                plugin._install_staged_plugin(staging, rollback_files, rollback_backup)
-            except OSError:
-                pass
-            else:
-                raise AssertionError('Install replacement failure was not raised')
-        assert (plugin_dir / 'main.py').read_bytes() == original_main
-        assert (plugin_dir / 'package.json').read_bytes() == original_package
-        print('Plugin updater: version comparison, GitHub parsing, download digest, ZIP validation, backup/install, rollback, restart scheduling passed')
+        assert not (settings_dir / 'updates' / 'ThemeDeck-v1.2.0.zip').exists()
+        assert not list((settings_dir / 'updates').glob('themedeck-update-*'))
+        print('Plugin updater: version comparison, GitHub parsing, digest/ZIP validation, staging for Decky Loader, and plugin backup passed')
 
 asyncio.run(check())

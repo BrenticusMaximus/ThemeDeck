@@ -1,7 +1,7 @@
 # ThemeDeck
 
 > [!TIP]
-> **v4.5.0 highlight: automatic restore and one-click updates!** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. **Backup & restore** now restores ThemeDeck backup ZIPs automatically, and ThemeDeck checks for new releases and offers a one-click update in both quick and full settings. [See the v4.5.0 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.0).
+> **v4.5.1 highlight: automatic restore and one-click updates!** ThemeDeck opens with a compact quick-access panel for volume, playback, and music shortcuts, plus **Open Settings…** for a full-page layout organized into Playback, Appearance, Volume, Music & library, Backup & restore, and Support & about. **Backup & restore** now restores ThemeDeck backup ZIPs automatically, and ThemeDeck checks for new releases and offers a one-click update in both quick and full settings. [See the v4.5.1 release notes](https://github.com/BrenticusMaximus/ThemeDeck/releases/tag/v4.5.1).
 
 ThemeDeck is a Decky Loader plugin that gives each game in your Steam library its own soundtrack. Play a playlist when you open a game page, hear a theme as you browse game tiles, or give the Steam menus and Store their own background music. Choose local audio files or find songs from the music chooser without leaving Gaming Mode.
 
@@ -35,7 +35,7 @@ The opening Decky panel now contains **Master volume**, **Game-page autoplay**, 
 | Backup & restore | Back up assigned songs and automatically restore a ThemeDeck backup ZIP |
 | Support & about | Build details, assignment help, diagnostics, YouTube support, and Firefox cookies |
 
-An available ThemeDeck update appears at the top of both the quick-access panel and the full settings page, with a one-click **Update to vX** button. The updater downloads the release ZIP from GitHub, verifies its checksum, validates the plugin files, backs up the installed plugin, replaces it, and restarts Decky Loader. If the update check cannot reach GitHub, it stays quiet and the current version keeps working.
+An available ThemeDeck update appears at the top of both the quick-access panel and the full settings page, with a one-click **Update to vX** button. ThemeDeck downloads the release ZIP from GitHub, verifies its checksum and plugin files, backs up the installed plugin, then hands the validated ZIP to Decky Loader’s installer, which replaces ThemeDeck and reloads it. If the update check cannot reach GitHub, it stays quiet and the current version keeps working.
 
 Single-choice settings use Steam dropdowns instead of text-based radio markers. Choose a bulk-assignment scope and then **Start auto-assign**; **STOP** appears while running. Playlist volume, start skip, looping, and song removal remain in the existing music chooser rather than being repeated in the quick panel. Advanced explanations are available under **More info**. Existing preferences and assignments are retained.
 
