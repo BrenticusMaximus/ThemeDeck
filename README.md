@@ -20,7 +20,9 @@ ThemeDeck is a Decky Loader plugin that gives each game in your Steam library it
 
 ## Settings navigation
 
-The opening Decky panel now contains **Master volume**, **Game-page autoplay**, **Hover music**, ambient/Store enable switches and music shortcuts, and **Open Settings…**.
+The opening Decky panel starts with a permanent **ThemeDeck version** panel showing your installed version, build date, and whether a newer version is available. Up to date, it offers **Check for updates**; when a newer version exists, its **Update to vX…** button opens the expanded settings directly on **Updates** to perform the update.
+
+Below that it contains **Master volume**, **Game-page autoplay**, **Hover music**, ambient/Store enable switches and music shortcuts, and **Open Settings…**.
 
 **Open Settings…** opens a full-page, controller-friendly screen:
 
@@ -33,7 +35,8 @@ The opening Decky panel now contains **Master volume**, **Game-page autoplay**, 
 | Volume | Volume mode, master volume, and game/ambient/Store scope levels |
 | Music & library | Ambient/Store playlist shortcuts, downloaded-song cleanup, and bulk auto-assignment |
 | Backup & restore | Back up assigned songs and automatically restore a ThemeDeck backup ZIP |
-| Support & about | Build details, assignment help, diagnostics, YouTube support, and Firefox cookies |
+| Updates | ThemeDeck version/build/update check, YouTube support status, yt-dlp update, and Firefox cookies |
+| Support & about | Build details, assignment help, and diagnostics |
 
 An available ThemeDeck update appears at the top of both the quick-access panel and the full settings page, with a one-click **Update to vX** button. ThemeDeck downloads the release ZIP from GitHub, verifies its checksum and plugin files, backs up the installed plugin, then hands the validated ZIP to Decky Loader’s installer, which replaces ThemeDeck and reloads it. If the update check cannot reach GitHub, it stays quiet and the current version keeps working.
 

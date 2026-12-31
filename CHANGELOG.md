@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Adds a permanent **ThemeDeck version** panel at the top of quick settings showing version, build date, latest-version status, and a check/update button; its update button opens the expanded settings directly to **Updates**.
+- Adds an **Updates** settings category and moves YouTube support status, yt-dlp update, and Firefox cookies there from Support & about; the expanded settings version panel can perform the update.
+
 ## 4.5.1 - 2026-12-31
 - Fixes one-click updates by preparing the verified release ZIP and handing it to Decky Loader's native installer, instead of trying to write root-owned plugin files from the unprivileged ThemeDeck backend.
 - Preserves the pre-update plugin backup and updates Decky Loader's normal plugin permissions and reload flow.

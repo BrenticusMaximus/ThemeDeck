@@ -192,3 +192,103 @@ export const PluginUpdateBanner = ({ Button }: { Button: ComponentType<any> }) =
     </PanelSectionRow>}
   </PanelSection>;
 };
+
+export const PluginUpdatePanel = ({
+  Button,
+  buildLabel,
+  mode = "full",
+  onOpenSettings,
+}: {
+  Button: ComponentType<any>;
+  buildLabel?: string;
+  mode?: "quick" | "full";
+  onOpenSettings?: () => void;
+}) => {
+  const status = usePluginUpdateStatus();
+  const [checking, setChecking] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [resultMessage, setResultMessage] = useState("");
+  const [error, setError] = useState("");
+  const updateAvailable = Boolean(status?.update_available && status.latest_version);
+  const buildDate = buildLabel?.replace(/^ThemeDeck Build\s*/, "") || "";
+  const version = status?.current_version || "…";
+  const check = async () => {
+    if (checking || updating) return;
+    setChecking(true);
+    setError("");
+    setResultMessage("");
+    try {
+      await refreshPluginUpdate(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+  const install = async () => {
+    if (updating) return;
+    setUpdating(true);
+    setError("");
+    setResultMessage("");
+    try {
+      const prepared = await preparePluginUpdate();
+      if (!prepared.prepared) {
+        setResultMessage(prepared.message || "ThemeDeck is already up to date.");
+        return;
+      }
+      setResultMessage(`Installing ThemeDeck v${prepared.latest_version} with Decky Loader…`);
+      await installWithDeckyLoader(prepared);
+      setResultMessage(`ThemeDeck v${prepared.latest_version} installed. Reloading plugin…`);
+      if (cachedStatus) {
+        cachedStatus = {
+          ...cachedStatus,
+          current_version: prepared.latest_version,
+          latest_version: prepared.latest_version,
+          update_available: false,
+        };
+        notify();
+      }
+    } catch (updateError) {
+      setError(getErrorMessage(updateError, "Unable to update ThemeDeck"));
+    } finally {
+      setUpdating(false);
+    }
+  };
+  const statusText = checking || (!status && !error)
+    ? "Checking for updates…"
+    : status?.error
+      ? "Update check unavailable"
+      : updateAvailable
+        ? `Update available: v${status?.latest_version}`
+        : "Up to date — latest version installed";
+  return <PanelSection title="ThemeDeck version">
+    <PanelSectionRow><div style={{ width: "100%" }}>
+      <div style={{ fontWeight: 600 }}>ThemeDeck v{version}</div>
+      {buildDate && <div style={{ fontSize: 13, opacity: 0.8, marginTop: 2 }}>Built {buildDate}</div>}
+      <div role="status" style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{statusText}</div>
+      {status?.error && !checking && <div style={{ fontSize: 12, opacity: 0.75, marginTop: 3, whiteSpace: "pre-wrap" }}>
+        {status.error}
+      </div>}
+      {updateAvailable && status?.release_name && <div style={{ fontSize: 12, opacity: 0.75, marginTop: 3 }}>
+        {status.release_name}
+      </div>}
+      {resultMessage && <div role="status" style={{ fontSize: 13, marginTop: 6, whiteSpace: "pre-wrap" }}>{resultMessage}</div>}
+      {error && <div role="alert" style={{ fontSize: 13, marginTop: 6, color: "#ffb4b4", whiteSpace: "pre-wrap" }}>{error}</div>}
+    </div></PanelSectionRow>
+    <PanelSectionRow>
+      {updateAvailable ? (
+        mode === "quick" ? (
+          <Button onClick={onOpenSettings} onCancel={() => undefined}>
+            Update to v{status?.latest_version}…
+          </Button>
+        ) : (
+          <Button disabled={updating} onClick={install} onCancel={() => undefined}>
+            {updating ? "Updating ThemeDeck…" : `Update to v${status?.latest_version}`}
+          </Button>
+        )
+      ) : (
+        <Button disabled={checking || updating || (!status && !error)} onClick={check} onCancel={() => undefined}>
+          {checking || (!status && !error) ? "Checking for updates…" : "Check for updates"}
+        </Button>
+      )}
+    </PanelSectionRow>
+  </PanelSection>;
+};

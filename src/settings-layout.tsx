@@ -7,6 +7,7 @@ export const SETTINGS_CATEGORIES = [
   ["volume", "Volume"],
   ["music", "Music & library"],
   ["backup", "Backup & restore"],
+  ["updates", "Updates"],
   ["support", "Support & about"],
 ] as const;
 export type SettingsCategory = typeof SETTINGS_CATEGORIES[number][0];
@@ -42,10 +43,11 @@ export const SettingsHelp = ({ children }: { children: ReactNode }) => {
   </div>;
 };
 
-export const SettingsLayout = ({ children }: {
+export const SettingsLayout = ({ children, initialSection = "playback" }: {
   children: (section: SettingsCategory) => ReactNode;
+  initialSection?: SettingsCategory;
 }) => {
-  const [section, setSection] = useState<SettingsCategory>("playback");
+  const [section, setSection] = useState<SettingsCategory>(initialSection);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Keep the controller on the category button, but start each pane at its top.

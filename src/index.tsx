@@ -72,7 +72,7 @@ import { readLastMusicDirectory, rememberMusicDirectory } from "./local-browser-
 import { DownloadedMusicPicker } from "./downloaded-music-picker";
 import { NavidromeMusic } from "./navidrome";
 import { SettingsChoice, SettingsHelp, SettingsLayout, type SettingsCategory } from "./settings-layout";
-import { PluginUpdateBanner } from "./plugin-updates";
+import { PluginUpdateBanner, PluginUpdatePanel } from "./plugin-updates";
 
 type BackendTrack = {
   additional_tracks?: BackendTrack[];
@@ -6680,7 +6680,8 @@ const QuickSettings = () => {
     Navigation.Navigate(path);
   };
   return <ScrollPanel><div className="themedeck-quick-settings" style={{ padding: "0 8px 16px" }}>
-    <PluginUpdateBanner Button={ControllerButton} />
+    <PluginUpdatePanel Button={ControllerButton} buildLabel={BUILD_LABEL} mode="quick"
+      onOpenSettings={() => navigate("/themedeck/settings/updates")} />
     <PanelSection>
       <PanelSectionRow><SliderField label="Master volume" value={masterVolume}
         min={1} max={100} step={1} valueSuffix="%" showValue onChange={setMasterVolume} /></PanelSectionRow>
@@ -7253,7 +7254,7 @@ const Content = ({ section }: { section: SettingsCategory }) => {
   }, []);
 
   useEffect(() => {
-    if (section === "support" || section === "music") void refreshYtDlpStatus();
+    if (section === "updates" || section === "music") void refreshYtDlpStatus();
   }, [refreshYtDlpStatus, section]);
 
   const handleFirefoxCookiesChange = async (enabled: boolean) => {
@@ -7904,7 +7905,9 @@ const Content = ({ section }: { section: SettingsCategory }) => {
           word-break: break-word !important;
         }
       `}</style>
-      <PluginUpdateBanner Button={ControllerButton} />
+      {section === "updates"
+        ? <PluginUpdatePanel Button={ControllerButton} buildLabel={BUILD_LABEL} mode="full" />
+        : <PluginUpdateBanner Button={ControllerButton} />}
       {section === "support" && <>
       <PanelSection title="About ThemeDeck">
         <PanelSectionRow>
@@ -8230,59 +8233,6 @@ const Content = ({ section }: { section: SettingsCategory }) => {
             </ControllerButton>
           </PanelSectionRow>
           </>}
-          {section === "support" && <>
-          <PanelSectionRow>
-            <ToggleField
-              checked={Boolean(ytDlpStatus.firefox_cookies_enabled)}
-              label="Use Firefox cookies for YouTube"
-              description="Enable only when YouTube asks you to sign in or confirm you are not a bot. Firefox must be signed into YouTube."
-              onChange={handleFirefoxCookiesChange}
-            />
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <div
-              style={{
-                width: "100%",
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.4rem",
-                alignItems: "stretch",
-              }}
-            >
-              <div style={{ color: "#ff6b6b", fontWeight: 700, fontSize: "0.86rem" }}>
-                Use this if YouTube search, previews, or downloads stop working.
-              </div>
-              <div style={{ color: "#ff8f8f", fontSize: "0.84rem" }}>
-                {ytDlpStatus.installed
-                  ? `yt-dlp ${formatYtDlpVersion(ytDlpStatus.version) || ""}`.trim()
-                  : "yt-dlp not installed"}
-              </div>
-              <div style={{ color: "#ff8f8f", fontSize: "0.84rem" }}>
-                {ytDlpStatus.deno_installed
-                  ? `Deno ${ytDlpStatus.deno_version || "ready"}`
-                  : "Deno not configured"}
-                {` • Firefox cookies ${
-                  ytDlpStatus.firefox_cookies_enabled ? "enabled" : "disabled"
-                }`}
-              </div>
-              <ControllerButton
-                className="DialogButton themedeck-fit themedeck-wrap"
-                onClick={handleUpdateYtDlp}
-                disabled={ytDlpBusy}
-                style={{
-                  textAlign: "left",
-                  fontSize: "0.92rem",
-                  paddingRight: "0.65rem",
-                  paddingLeft: "0.65rem",
-                  color: "#ff6b6b",
-                  border: "1px solid rgba(255, 107, 107, 0.7)",
-                }}
-              >
-                {ytDlpBusy ? "Updating..." : "Update YouTube support"}
-              </ControllerButton>
-            </div>
-          </PanelSectionRow>
-          </>}
         </PanelSection>
       </div>
       {section === "music" && <>
@@ -8503,6 +8453,61 @@ const Content = ({ section }: { section: SettingsCategory }) => {
       </PanelSection>
       </>}
       {section === "backup" && <SongBackup Button={ControllerButton} onChanged={handleSongStorageChanged} />}
+      {section === "updates" && <>
+      <PanelSection title="YouTube support">
+        <PanelSectionRow>
+          <ToggleField
+            checked={Boolean(ytDlpStatus.firefox_cookies_enabled)}
+            label="Use Firefox cookies for YouTube"
+            description="Enable only when YouTube asks you to sign in or confirm you are not a bot. Firefox must be signed into YouTube."
+            onChange={handleFirefoxCookiesChange}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div
+            style={{
+              width: "100%",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.4rem",
+              alignItems: "stretch",
+            }}
+          >
+            <div style={{ color: "#ff6b6b", fontWeight: 700, fontSize: "0.86rem" }}>
+              Use this if YouTube search, previews, or downloads stop working.
+            </div>
+            <div style={{ color: "#ff8f8f", fontSize: "0.84rem" }}>
+              {ytDlpStatus.installed
+                ? `yt-dlp ${formatYtDlpVersion(ytDlpStatus.version) || ""}`.trim()
+                : "yt-dlp not installed"}
+            </div>
+            <div style={{ color: "#ff8f8f", fontSize: "0.84rem" }}>
+              {ytDlpStatus.deno_installed
+                ? `Deno ${ytDlpStatus.deno_version || "ready"}`
+                : "Deno not configured"}
+              {` • Firefox cookies ${
+                ytDlpStatus.firefox_cookies_enabled ? "enabled" : "disabled"
+              }`}
+            </div>
+            <ControllerButton
+              className="DialogButton themedeck-fit themedeck-wrap"
+              onClick={handleUpdateYtDlp}
+              disabled={ytDlpBusy}
+              style={{
+                textAlign: "left",
+                fontSize: "0.92rem",
+                paddingRight: "0.65rem",
+                paddingLeft: "0.65rem",
+                color: "#ff6b6b",
+                border: "1px solid rgba(255, 107, 107, 0.7)",
+              }}
+            >
+              {ytDlpBusy ? "Updating..." : "Update YouTube support"}
+            </ControllerButton>
+          </div>
+        </PanelSectionRow>
+      </PanelSection>
+      </>}
       {section === "volume" && <>
       <PanelSection title="ThemeDeck volume">
         <PanelSectionRow>
@@ -9982,6 +9987,11 @@ export default definePlugin(() => {
     { exact: true }
   );
   routerHook.addRoute(
+    "/themedeck/settings/updates",
+    () => <SettingsLayout initialSection="updates">{section => <Content section={section} />}</SettingsLayout>,
+    { exact: true }
+  );
+  routerHook.addRoute(
     "/themedeck/:appid",
     () => <ChangeTheme />,
     { exact: true }
@@ -10028,6 +10038,7 @@ export default definePlugin(() => {
         routerHook.removeRoute("/themedeck/store");
         routerHook.removeRoute("/themedeck/storage");
         routerHook.removeRoute("/themedeck/settings");
+        routerHook.removeRoute("/themedeck/settings/updates");
       } catch (error) {
         console.error("[ThemeDeck] remove store route failed", error);
       }
