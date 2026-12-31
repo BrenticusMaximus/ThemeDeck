@@ -234,7 +234,7 @@ try {
   assert.ok(provider.fields.every((field) => field.id.startsWith('themedeck.') && field.scope === 'game'));
   const fields = new Map(provider.fields.map((field) => [field.id, field]));
   assert.equal(fields.get('themedeck.music-assigned')?.type, 'boolean');
-  assert.deepEqual([...fields.get('themedeck.music-assigned').uses].sort(), ['filter', 'sort']);
+  assert.deepEqual(fields.get('themedeck.music-assigned').uses, ['sort'], 'Its filter aliases are the only filter entries');
   assert.equal(fields.get('themedeck.assigned-at')?.type, 'datetime');
   assert.equal(fields.get('themedeck.app-id')?.type, 'number');
 
@@ -331,6 +331,34 @@ try {
   assert.equal(window.listenerCount(), 0);
   window.emit('deck-shelves:ready');
   assert.equal(v5.state.registerCalls, 1, 'No registration after ThemeDeck unload');
+
+  // Current Steam clients expose allApps instead of m_mapAppOverview.
+  window.appStore = { allApps: [
+    { appid: 10, app_type: 1 }, { appid: 50, app_type: 1 },
+    { appid: 3000000000, app_type: 1073741824 }, { appid: 70, app_type: 4 },
+  ] };
+  const current = createV5Host();
+  const translations = {};
+  current.state.api.registerTranslations = (locale, dict) => { translations[locale] = dict; };
+  window.deckShelves = current.host;
+  const offCurrent = startDeckShelvesIntegration(fetchTracks, fetchLibrary);
+  assert.deepEqual(await current.state.sources.get('themedeck.without-music').resolve(10), [50, 3000000000]);
+  const currentProvider = current.state.providers.get('themedeck');
+  assert.ok(currentProvider.fields.every((field) => !field.displayName.startsWith('ThemeDeck')), 'The host prefixes field names');
+  const named = [
+    ...current.state.sources.keys(),
+    ...currentProvider.fields.map((field) => field.id),
+    ...currentProvider.aliases.map((alias) => alias.filterType ?? alias.sortKey),
+  ];
+  for (const id of named) assert.ok(translations['pt-BR'][`integration_${id}`], `${id} has a pt-BR name`);
+  offCurrent();
+  const offFailed = startDeckShelvesIntegration(async () => { throw new Error('backend not ready'); }, fetchLibrary);
+  await assert.rejects(
+    current.state.providers.get('themedeck').resolve({ scope: 'game', entities: ['10'], fields: ['themedeck.music-assigned'], account: null, revision: 1 }, controller.signal),
+    /backend not ready/,
+    'A failed first read reaches the host, which retries it',
+  );
+  offFailed();
 
   // Absence/unload before Deck Shelves ever loads leaves no listeners behind.
   const preWindow = new FakeWindow();
